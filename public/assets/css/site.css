@@ -790,3 +790,11 @@ main > .breitbild:last-child{margin-bottom:calc(var(--abstand) * -1)}
 .gratis__datum small{font:700 .72rem/2 var(--text);letter-spacing:.24em;text-transform:uppercase;color:var(--glut)}
 .gratis__raster:has(.gratis__rechts) .gratis__gross{justify-content:center}
 .preisstufe .marker{justify-self:start}
+/* Eckdaten der Reise: ruhigeres Raster, keine Umbrüche mitten in Datum oder Betrag */
+.eckdaten{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));column-gap:28px}
+.eckdaten dd{font-size:clamp(1.35rem,1.7vw,1.6rem);line-height:1.25}
+.eck__zeile{white-space:nowrap}
+.eck__strich{white-space:nowrap}
+.eckdaten dd .eck__zeile + .eck__strich + .eck__zeile::before{content:""}
+.eck__zusatz{display:block;margin-top:6px;font:400 .9rem/1.4 var(--text);color:var(--tinte-weich);letter-spacing:.01em}
+@media (max-width:560px){.eckdaten{grid-template-columns:1fr 1fr;column-gap:20px}.eckdaten dd{font-size:1.3rem}}
