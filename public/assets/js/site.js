@@ -3,6 +3,14 @@
   const d = document, html = d.documentElement;
   html.classList.add('js');
   const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+  // Nur auf echte Breitenänderungen reagieren: Am Handy ändert die ein-/ausblendende Adressleiste beim
+  // Scrollen ständig die Höhe – das darf weder Rauch-Ebenen neu aufbauen noch das Laufband springen lassen.
+  const beiBreite = (() => { let w = innerWidth, t; const fns = new Set();
+    addEventListener('resize', () => { if (Math.abs(innerWidth - w) < 2) return; w = innerWidth; clearTimeout(t); t = setTimeout(() => fns.forEach(f => f()), 150); });
+    return fn => fns.add(fn); })();
+  // Rauch und Wolken: 30 Bilder je Sekunde genügen für langsame Schwaden; Bewegung nach Zeit statt nach Bildern,
+  // damit das Tempo auf 60-Hz- und 120-Hz-Bildschirmen und bei kurzen Aussetzern gleichmäßig bleibt.
+  const TAKT = 1000 / 30;
 
   // Menü (mobil)
   const mk = d.querySelector('.menue-knopf'), nav = d.getElementById('hauptnav');
@@ -84,19 +92,21 @@
   function rauch(canvas, { anzahl = 30, alpha = .5, farbe = '236,230,218', quelle, hoehe = .7, groesse = [60, 160], tempo = [.25, .6], skala = .5 }) {
     const x = canvas.getContext('2d'); let sprites = rauchSprites(farbe); if (!nebelBild.complete) nebelBild.addEventListener('load', () => { sprites = rauchSprites(farbe); }); let teile = [], b = 0, h = 0, lauf = true;
     const mass = () => { const r = canvas.getBoundingClientRect(); b = canvas.width = Math.max(1, Math.round(r.width * skala)); h = canvas.height = Math.max(1, Math.round(r.height * skala)); };
-    mass(); addEventListener('resize', mass);
+    mass(); beiBreite(mass);
     const neu = (start) => { const q = quelle(b, h); return { x: q.x, y: start ? h - Math.random() * h * hoehe : q.y, vx: (Math.random() - .5) * .15, vy: -(tempo[0] + Math.random() * (tempo[1] - tempo[0])) * skala * 2, s: (groesse[0] + Math.random() * (groesse[1] - groesse[0])) * skala, ds: .12 * skala, r: Math.random() * 6.3, vr: (Math.random() - .5) * .004, ph: Math.random() * 6.3, k: Math.floor(Math.random() * 5), t: 0, max: (h * hoehe) / ((tempo[0] + tempo[1]) * skala) }; };
     for (let i = 0; i < anzahl; i++) teile.push(neu(true));
-    const schritt = () => {
-      if (!lauf) return;
+    let zuletzt = 0;
+    const schritt = now => {
+      if (!lauf) { zuletzt = 0; return; }
+      requestAnimationFrame(schritt);
+      const dt = zuletzt ? now - zuletzt : TAKT; if (dt < TAKT - 2) return; zuletzt = now; const k = Math.min(dt, 100) / 16.667;
       x.clearRect(0, 0, b, h);
       for (const p of teile) {
-        p.t++; p.ph += .01; p.x += p.vx + Math.sin(p.ph) * .25 * skala; p.y += p.vy; p.s += p.ds; p.r += p.vr;
+        p.t += k; p.ph += .01 * k; p.x += (p.vx + Math.sin(p.ph) * .25 * skala) * k; p.y += p.vy * k; p.s += p.ds * k; p.r += p.vr * k;
         const leben = p.t / p.max, a = alpha * Math.min(1, leben * 4) * Math.max(0, 1 - leben);
         if (a <= 0 && leben > 1) { Object.assign(p, neu(false)); continue; }
         x.globalAlpha = a; x.save(); x.translate(p.x, p.y); x.rotate(Math.sin(p.r) * .35); x.drawImage(sprites[p.k], -p.s / 2, -p.s * .62, p.s, p.s * 1.25); x.restore();
       }
-      requestAnimationFrame(schritt);
     };
     d.addEventListener('visibilitychange', () => { const war = lauf; lauf = !d.hidden; if (lauf && !war) requestAnimationFrame(schritt); });
     requestAnimationFrame(schritt);
@@ -105,8 +115,6 @@
     const hinten = d.createElement('canvas'); hinten.className = 'land__rauch'; hinten.setAttribute('aria-hidden', 'true');
     land.insertBefore(hinten, land.querySelector('.land__lichter'));
     rauch(hinten, { anzahl: 46, alpha: .75, quelle: (b, h) => ({ x: Math.random() * b, y: h + 40 }), hoehe: .75, groesse: [90, 240], tempo: [.3, .7] });
-    const vorne = d.createElement('canvas'); vorne.className = 'rauch-vorne'; vorne.setAttribute('aria-hidden', 'true'); d.body.append(vorne);
-    rauch(vorne, { anzahl: 18, alpha: .32, farbe: '205,198,186', quelle: (b, h) => ({ x: Math.random() < .5 ? Math.random() * b * .13 : b - Math.random() * b * .13, y: h + 30 }), hoehe: .95, groesse: [70, 170], tempo: [.35, .65] });
   }
 
   // ---------- Oberer Bereich + Himmel: viele Schwaden, ziehende Wolken, Reaktion auf Maus/Finger ----------
@@ -148,38 +156,40 @@
       return { x: q.x, y: start ? h - Math.random() * h * cfg.hoehe : q.y, vx: (Math.random() - .5) * .2 * skala, vy: -v, s, ds: .16 * skala, r: Math.random() * 6.3, vr: (Math.random() - .5) * .005, ph: Math.random() * 6.3, k: Math.floor(Math.random() * sprites.length), t: 0, max: (h * cfg.hoehe) / v, a: cfg.alpha * (.6 + Math.random() * .4) };
     };
     const fuellen = () => { mass(); teile = Array.from({ length: anzahl() }, () => neu(true)); };
-    fuellen(); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(fuellen, 200); });
+    fuellen(); beiBreite(fuellen);
     if (cfg.zeiger) {
       const ziel = cfg.zeiger;
       const setz = e => { const r = canvas.getBoundingClientRect(); const pt = e.touches ? e.touches[0] : e; zeiger = { x: (pt.clientX - r.left) * skala, y: (pt.clientY - r.top) * skala, t: 90 }; };
       ziel.addEventListener('pointermove', setz, { passive: true }); ziel.addEventListener('touchmove', setz, { passive: true });
     }
     if ('IntersectionObserver' in window) new IntersectionObserver(es => { const war = sichtbar; sichtbar = es[0].isIntersecting; if (sichtbar && !war && lauf) requestAnimationFrame(schritt); }).observe(cfg.beobachte || canvas);
-    function schritt() {
-      if (!lauf || !sichtbar) return;
+    let zuletzt = 0;
+    function schritt(now) {
+      if (!lauf || !sichtbar) { zuletzt = 0; return; }
+      requestAnimationFrame(schritt);
+      const dt = zuletzt ? now - zuletzt : TAKT; if (dt < TAKT - 2) return; zuletzt = now; const k = Math.min(dt, 100) / 16.667;
       x.clearRect(0, 0, b, h);
-      if (zeiger && zeiger.t > 0) zeiger.t--;
+      if (zeiger && zeiger.t > 0) zeiger.t -= k;
       for (const p of teile) {
-        p.ph += .008 * tempoF;
+        p.ph += .008 * tempoF * k;
         if (zeiger && zeiger.t > 0) { // Schwaden weichen der Hand sanft aus und verwirbeln
           const dx = p.x - zeiger.x, dy = p.y - zeiger.y, dist = Math.hypot(dx, dy), rad = 160 * skala * 2;
-          if (dist < rad && dist > 1) { const k = (1 - dist / rad) * .9 * skala * (zeiger.t / 90); p.x += dx / dist * k * 2 - dy / dist * k; p.y += dy / dist * k * 2 + dx / dist * k; }
+          if (dist < rad && dist > 1) { const w = (1 - dist / rad) * .9 * skala * (zeiger.t / 90) * k; p.x += dx / dist * w * 2 - dy / dist * w; p.y += dy / dist * w * 2 + dx / dist * w; }
         }
         let a;
         if (cfg.art === 'zieht') {
-          p.x += p.vx; p.y += p.vy + Math.sin(p.ph) * .12 * skala;
+          p.x += p.vx * k; p.y += (p.vy + Math.sin(p.ph) * .12 * skala) * k;
           const rand = Math.min(p.x + p.s * p.dehn / 2, b - p.x + p.s * p.dehn / 2) / (p.s * p.dehn);
           a = p.a * Math.max(0, Math.min(1, rand * 1.5)) * (.75 + Math.sin(p.ph * 1.7) * .25);
           if (p.x < -p.s * p.dehn || p.x > b + p.s * p.dehn) { Object.assign(p, neu(false)); continue; }
           x.globalAlpha = a; x.drawImage(sprites[p.k], p.x - p.s * p.dehn / 2, p.y - p.s * .4, p.s * p.dehn, p.s * .8);
         } else {
-          p.t += tempoF; p.x += p.vx + Math.sin(p.ph) * .35 * skala; p.y += p.vy; p.s += p.ds * tempoF; p.r += p.vr;
+          p.t += tempoF * k; p.x += (p.vx + Math.sin(p.ph) * .35 * skala) * k; p.y += p.vy * k; p.s += p.ds * tempoF * k; p.r += p.vr * k;
           const leben = p.t / p.max; a = p.a * Math.min(1, leben * 3.5) * Math.max(0, 1 - leben);
           if (leben > 1) { Object.assign(p, neu(false)); continue; }
           x.globalAlpha = a; x.save(); x.translate(p.x, p.y); x.rotate(Math.sin(p.r) * .45); x.drawImage(sprites[p.k], -p.s / 2, -p.s * .62, p.s, p.s * 1.25); x.restore();
         }
       }
-      requestAnimationFrame(schritt);
     }
     d.addEventListener('visibilitychange', () => { const war = lauf; lauf = !d.hidden; if (lauf && !war) requestAnimationFrame(schritt); });
     requestAnimationFrame(schritt);
@@ -214,6 +224,12 @@
       const c = d.createElement('canvas'); c.className = 'foto-hg__rauch'; h.append(c);
       ebene(c, { art: 'zieht', sprites: () => rauchSprites('230,224,212'), anzahl: 12, mobil: .6, alpha: .3, groesse: [180, 360], tempo: [.15, .35], band: [.35, 1], rechtsAnteil: .6, beobachte: h });
     }
+  }
+
+  // ---------- Endlos-Animationen außerhalb des Bildschirms ruhen lassen (spart Grafikleistung beim Scrollen) ----------
+  if ('IntersectionObserver' in window) {
+    const ruhe = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('ruht', !e.isIntersecting)), { rootMargin: '150px 0px' });
+    d.querySelectorAll('.foto-hg, .breitbild--mystisch, .triskele--wasser, .held, .kartusche, .bogenschau, .schau').forEach(el => { el.classList.add('ruht'); ruhe.observe(el); });
   }
 
   // ---------- Impressionen: Bildfolge mit Nebelübergang, keltische Pfeile, Wischen, Tastatur ----------
@@ -274,8 +290,17 @@
 
   // ---------- Laufband: gleichmäßiges Tempo, egal wie lang die Meldungen sind ----------
   d.querySelectorAll('.laufband__bahn').forEach(bahn => {
-    const setz = () => { const px = 10 + (Number(bahn.dataset.tempo) || 4) * 7; const w = bahn.firstElementChild.scrollWidth; bahn.style.animationDuration = Math.max(8, w / px) + 's'; };
-    setz(); addEventListener('resize', setz); d.fonts?.ready.then(setz);
+    // Dauer einmal setzen; spätere Änderungen (Schrift geladen, Breite geändert) über die Abspielrate,
+    // damit das Band an Ort und Stelle weiterläuft statt zu springen.
+    const px = 10 + (Number(bahn.dataset.tempo) || 4) * 7;
+    const dauer = () => Math.max(8, bahn.firstElementChild.scrollWidth / px);
+    // erst losfahren, wenn die Schrift geladen ist (sonst ändert sich danach das Tempo); spätestens nach 0,9 s
+    let basis = 0;
+    const start = () => { if (basis) return; basis = dauer(); bahn.style.animationDuration = basis.toFixed(2) + 's'; bahn.style.animationPlayState = ''; };
+    bahn.style.animationPlayState = 'paused';
+    (d.fonts?.ready || Promise.resolve()).then(start); setTimeout(start, 900);
+    const anpassen = () => { if (!basis) return; const a = bahn.getAnimations?.()[0]; if (!a) return; const rate = basis / dauer(); if (Math.abs(rate - (a.playbackRate || 1)) > .01) (a.updatePlaybackRate ? a.updatePlaybackRate(rate) : (a.playbackRate = rate)); };
+    d.fonts?.ready.then(anpassen); beiBreite(anpassen);
   });
 
   // ---------- Ritual: Feuer im Steinkreis, Funken und drei Atemzüge ----------
@@ -284,15 +309,19 @@
     const T = en ? { ein: 'Breathe in', halt: 'Hold', aus: 'Breathe out', zahl: n => `Breath ${n} of 3`, neu: 'Once more' } : { ein: 'Einatmen', halt: 'Halten', aus: 'Ausatmen', zahl: n => `Atemzug ${n} von 3`, neu: 'Noch einmal' };
     const anz = r.querySelector('.ritual__anzeige'), knopf = r.querySelector('[data-ritual-start]'), ende = r.querySelector('.ritual__ende');
     const funken = r.querySelector('.ritual__funken'); let funkenAn = false;
+    let ritualSichtbar = true; const wecker = new Set();
+    if ('IntersectionObserver' in window) new IntersectionObserver(es => { const war = ritualSichtbar; ritualSichtbar = es[0].isIntersecting; if (ritualSichtbar && !war) wecker.forEach(f => f()); }).observe(r);
     const warte = ms => new Promise(ok => setTimeout(ok, ms));
     function funkenStarten() {
       if (funkenAn || ruhig.matches) return; funkenAn = true;
       const x = funken.getContext('2d'); let b, h; const teile = [];
-      const mass = () => { const q = funken.getBoundingClientRect(); b = funken.width = q.width; h = funken.height = q.height; }; mass(); addEventListener('resize', mass);
+      let q0 = null; const mass = () => { const q = funken.getBoundingClientRect(); b = funken.width = q.width; h = funken.height = q.height; q0 = null; }; mass(); beiBreite(mass);
       const glut = d.createElement('canvas'); glut.width = glut.height = 32; const g = glut.getContext('2d'); const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
       gr.addColorStop(0, 'rgba(255,226,170,1)'); gr.addColorStop(.35, 'rgba(240,160,80,.7)'); gr.addColorStop(1, 'rgba(232,120,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-      const quelle = () => { const s = r.querySelector('.ritual__kreis').getBoundingClientRect(), f = funken.getBoundingClientRect(); return { x: s.left - f.left + s.width / 2, y: s.top - f.top + s.height * .62 }; };
+      const quelle = () => q0 || (q0 = (() => { const s = r.querySelector('.ritual__kreis').getBoundingClientRect(), f = funken.getBoundingClientRect(); return { x: s.left - f.left + s.width / 2, y: s.top - f.top + s.height * .62 }; })());
+      let ruht = false; wecker.add(() => { if (ruht) { ruht = false; requestAnimationFrame(schritt); } });
       const schritt = () => {
+        if (!ritualSichtbar || d.hidden) { ruht = true; return; }
         x.clearRect(0, 0, b, h); const q = quelle();
         if (teile.length < 46 && Math.random() < .5) teile.push({ x: q.x + (Math.random() - .5) * 26, y: q.y, vx: (Math.random() - .5) * .5, vy: -(0.7 + Math.random() * 1.3), t: 0, max: 90 + Math.random() * 120, s: 3 + Math.random() * 5, ph: Math.random() * 6 });
         for (let i = teile.length - 1; i >= 0; i--) { const p = teile[i]; p.t++; p.ph += .08; p.x += p.vx + Math.sin(p.ph) * .35; p.y += p.vy; p.vy *= .995;
@@ -300,6 +329,7 @@
           x.globalAlpha = a * (.6 + .4 * Math.sin(p.ph * 2)); x.drawImage(glut, p.x - p.s, p.y - p.s, p.s * 2, p.s * 2); }
         requestAnimationFrame(schritt);
       };
+      d.addEventListener('visibilitychange', () => { if (!d.hidden && ritualSichtbar && ruht) { ruht = false; requestAnimationFrame(schritt); } });
       requestAnimationFrame(schritt);
       rauch(funken.parentElement.querySelector('.ritual__dampf') || (() => { const c = d.createElement('canvas'); c.className = 'ritual__dampf'; c.setAttribute('aria-hidden', 'true'); funken.after(c); return c; })(),
         { anzahl: 16, alpha: .6, quelle: (bb, hh) => ({ x: bb / 2 + (Math.random() - .5) * 20, y: hh * .58 }), hoehe: .6, groesse: [30, 110], tempo: [.35, .6], skala: 1 });
@@ -311,13 +341,16 @@
       const svg = r.querySelector('.ritual__kreis');
       const c = d.createElement('canvas'); c.className = 'ritual__flammen'; c.setAttribute('aria-hidden', 'true'); svg.after(c);
       const x = c.getContext('2d'); let b, h, dpr = Math.min(2, devicePixelRatio || 1);
-      const mass = () => { const q = c.getBoundingClientRect(); b = c.width = q.width * dpr; h = c.height = q.height * dpr; }; mass(); addEventListener('resize', mass);
+      let o0 = null; const mass = () => { const q = c.getBoundingClientRect(); b = c.width = q.width * dpr; h = c.height = q.height * dpr; o0 = null; }; mass(); beiBreite(mass);
       const farbe = (r1, g1, b1) => { const k = d.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
         gr.addColorStop(0, `rgba(${r1},${g1},${b1},.9)`); gr.addColorStop(.4, `rgba(${r1},${g1},${b1},.35)`); gr.addColorStop(1, `rgba(${r1},${g1},${b1},0)`); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return k; };
       const stufen = [farbe(255, 236, 190), farbe(255, 180, 80), farbe(245, 128, 40), farbe(205, 72, 22), farbe(120, 36, 14)];
       const teile = []; let t = 0;
-      const ort = () => { const sv = svg.getBoundingClientRect(), cv = c.getBoundingClientRect(); return { x: (sv.left - cv.left + sv.width * .5) * dpr, y: (sv.top - cv.top + sv.height * .545) * dpr, w: sv.width * dpr }; };
+      const ort = () => o0 || (o0 = (() => { const sv = svg.getBoundingClientRect(), cv = c.getBoundingClientRect(); return { x: (sv.left - cv.left + sv.width * .5) * dpr, y: (sv.top - cv.top + sv.height * .545) * dpr, w: sv.width * dpr }; })());
+      let ruht = false; wecker.add(() => { if (ruht) { ruht = false; requestAnimationFrame(schritt); } });
+      d.addEventListener('visibilitychange', () => { if (!d.hidden && ritualSichtbar && ruht) { ruht = false; requestAnimationFrame(schritt); } });
       const schritt = () => {
+        if (!ritualSichtbar || d.hidden) { ruht = true; return; }
         t++; const o = ort(); const breite = o.w * .04, gr0 = o.w * .02;
         x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, b, h);
         for (let i = 0; i < 7; i++) teile.push({ x: o.x + (Math.random() - .5) * breite * 2, y: o.y - Math.random() * 4, vx: (Math.random() - .5) * .5, vy: -(1.6 + Math.random() * 2.2) * dpr, t: 0, max: 30 + Math.random() * 34, s: gr0 * (.6 + Math.random() * .7) });

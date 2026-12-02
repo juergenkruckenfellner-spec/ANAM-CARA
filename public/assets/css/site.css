@@ -476,7 +476,7 @@ body.mit-landschaft{background:var(--nacht)}
 .mit-landschaft .held__inhalt > :nth-child(3){animation-delay:.55s}
 .mit-landschaft .held__inhalt > :nth-child(4){animation-delay:.8s}
 .mit-landschaft .kartusche{animation:aufsteigen 1.6s 1.1s cubic-bezier(.22,.61,.36,1) both}
-@keyframes aufsteigen{from{opacity:0;transform:translateY(22px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+@keyframes aufsteigen{from{opacity:0;transform:translate3d(0,22px,0)}to{opacity:1;transform:none}}
 .zier.wartet .marke path{stroke-dasharray:420;stroke-dashoffset:420}
 .zier.ist-da .marke path{stroke-dasharray:420;stroke-dashoffset:0;transition:stroke-dashoffset 2.4s cubic-bezier(.22,.61,.36,1) .2s}
 .weg__liste li.wartet .mond__licht{opacity:0;transform:scale(.4)}
@@ -798,3 +798,33 @@ main > .breitbild:last-child{margin-bottom:calc(var(--abstand) * -1)}
 .eckdaten dd .eck__zeile + .eck__strich + .eck__zeile::before{content:""}
 .eck__zusatz{display:block;margin-top:6px;font:400 .9rem/1.4 var(--text);color:var(--tinte-weich);letter-spacing:.01em}
 @media (max-width:560px){.eckdaten{grid-template-columns:1fr 1fr;column-gap:20px}.eckdaten dd{font-size:1.3rem}}
+
+/* ============ Geschmeidige Bewegung (02.12.2026) ============
+   Weniger, aber gezielte Grafikarbeit: keine Weichzeichner auf Dauer-Animationen, normale Überblendung für
+   Nebel/Rauch (die Texturen sind bereits transparent), Pausen außerhalb des Bildschirms, stabile Höhen am Handy. */
+.land__strahl,.foto-hg__licht{filter:none;mix-blend-mode:normal}
+.land__strahl{background:linear-gradient(180deg,rgba(255,214,160,0) 0,rgba(255,206,150,.07) 30%,rgba(255,206,150,.11) 45%,rgba(255,206,150,.06) 62%,rgba(255,206,150,0) 100%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(90deg,transparent,#000 35%,#000 65%,transparent)}
+.land__schimmer{filter:none;mix-blend-mode:normal;background:radial-gradient(closest-side,rgba(255,196,130,.2),rgba(255,196,130,.08) 55%,rgba(255,196,130,0))}
+.foto-hg__licht{background:radial-gradient(closest-side,rgba(255,200,140,.14),rgba(255,200,140,.05) 60%,transparent)}
+.land__rauch,.held__rauch,.foto-hg__rauch,.land__wolken--hell,.held__nebel,.foto-hg__nebel{mix-blend-mode:normal}
+.held__rauch,.foto-hg__rauch,.land__rauch{will-change:contents}
+/* sanftes Glimmen der Kartusche über die Deckkraft statt über einen animierten Schatten */
+.kartusche{animation:none}
+.mit-landschaft .kartusche{animation:aufsteigen 1.6s 1.1s cubic-bezier(.22,.61,.36,1) both}
+@media (prefers-reduced-motion:reduce){.kartusche::after{animation:none}}
+.kartusche::after{content:"";position:absolute;inset:-1px;border-radius:inherit;box-shadow:0 0 34px 0 rgba(232,160,102,.2);opacity:0;pointer-events:none;animation:glimmenO 6s 3s ease-in-out infinite}
+@keyframes glimmenO{0%,100%{opacity:0}50%{opacity:1}}
+/* Bildwechsel: nur das aktive und das gehende Bild werden gezeichnet, weicher Übergang mit kleinerem Radius */
+.bogenschau__bild{visibility:hidden;filter:blur(8px) brightness(1.4) saturate(.7);transition:opacity 2.6s ease,filter 2.6s ease,visibility 0s 2.6s}
+.bogenschau__bild.ist-aktiv{visibility:visible;transition:opacity 2.4s ease .5s,filter 2.8s ease .4s,visibility 0s}
+.bogenschau__bild.geht{visibility:visible;filter:blur(10px) brightness(1.5) saturate(.5);transition:opacity 2.6s ease,filter 2.4s ease,visibility 0s}
+.schau__bild{filter:blur(8px) brightness(1.4) saturate(.7)}
+.schau__bild.geht{filter:blur(10px) brightness(1.5) saturate(.5)}
+/* außerhalb des Bildschirms ruhen alle Endlos-Animationen */
+.ruht,.ruht *,.ruht::before,.ruht::after,.ruht *::before,.ruht *::after{animation-play-state:paused!important}
+/* Handy: die Adressleiste darf beim Scrollen nichts neu skalieren */
+.landschaft{bottom:auto;height:100vh;height:100lvh}
+.mit-landschaft .held{min-height:100vh;min-height:100svh}
+/* Laufband: eigene Ebene, ganze Pixel, keine Unschärfe beim Gleiten */
+.laufband__bahn{will-change:transform;contain:layout style}
+.laufband__mond{filter:none}
