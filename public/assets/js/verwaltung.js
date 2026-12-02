@@ -5,10 +5,10 @@
   let S = { status: null, bilder: [], retreats: [], ungespeichert: false };
   const BEREICHE = [
     ['uebersicht', 'Übersicht'], ['anfragen', 'Anfragen'], ['buchungen', 'Buchungen & Zahlungen'], ['reisen', 'Reisen & Termine'], ['teilnehmerinnen', 'Teilnehmerinnen'],
-    ['texte', 'Texte'], ['laufband', 'Laufband'], ['bilder', 'Bilder'], ['stimmen', 'Rückmeldungen'], ['newsletter', 'Newsletter'],
+    ['texte', 'Texte'], ['infocall', 'Info-Call'], ['laufband', 'Laufband'], ['bilder', 'Bilder'], ['stimmen', 'Rückmeldungen'], ['newsletter', 'Newsletter'],
     ['sichtbarkeit', 'Besuche & Google'], ['einstellungen', 'Einstellungen'], ['sicherung', 'Sicherung'],
   ];
-  const ARTEN = { anfrage: 'Allgemein', retreat: 'Reise', kennen: 'Kennenlernen', warte: 'Vormerkung', teilnehmerin: 'Teilnehmerin' };
+  const ARTEN = { anfrage: 'Allgemein', retreat: 'Reise', kennen: 'Kennenlernen', warte: 'Vormerkung', teilnehmerin: 'Teilnehmerin', infocall: 'Info-Call' };
   const absaetze = s => String(s || '').split(/\n\s*\n/).filter(x => x.trim()).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   const kopf = (titel, rechts = '') => `<header><div><p class="vorzeile">Verwaltung</p><h1 class="h2">${titel}</h1></div><div class="reihe">${rechts}</div></header>`;
   const bildUrl = id => `/bild/${id}`;
@@ -110,7 +110,7 @@
         (l.length ? l.map(a => {
           const re = bu.rechnungen.filter(r => r.anfrageId === a.id);
           const st = ST_AN.find(x => x[0] === (a.status || 'neu')) || ST_AN[0];
-          const entscheidbar = !['teilnehmerin', 'warte'].includes(a.art);
+          const entscheidbar = !['teilnehmerin', 'warte', 'infocall'].includes(a.art);
           return `<article class="karte" data-id="${a.id}">
           <div class="reihe"><span class="etikett ${stKlasse(a.status)}">${st[1]}</span><span class="etikett">${ARTEN[a.art] || a.art}</span>${a.beispiel ? '<span class="etikett">Beispiel</span>' : ''}<strong>${esc(a.name)}</strong><span class="klein">${esc(zeit(a.zeit))}${a.sprache === 'en' ? ' · Englisch' : ''}</span></div>
           <p class="klein"><a href="mailto:${esc(a.email)}">${esc(a.email)}</a>${a.telefon ? ` · <a href="tel:${esc(a.telefon.replace(/[^+\d]/g, ''))}">${esc(a.telefon)}</a>` : ''}${a.retreat ? ' · ' + esc(a.retreat) : ''}${a.wann ? ' · Gesprächszeit: ' + esc(a.wann) : ''}${a.newsletter ? ' · möchte Newsletter' : ''}</p>
@@ -298,7 +298,14 @@
   }
 
   // ===================== Reisen =====================
-  const leer = () => ({ id: '', slug: '', veroeffentlicht: false, status: 'geplant', von: '', bis: '', plaetze: '', bild: '', titel: { de: '', en: '' }, ort: { de: '', en: '' }, kurz: { de: '', en: '' }, text: { de: '', en: '' }, ablauf: { de: '', en: '' }, leistungen: { de: '', en: '' }, preis: { de: 'auf Anfrage', en: 'on request' }, infos: '', packliste: [], dokumente: [], nachrichten: [] });
+  const zw0 = () => ({ de: '', en: '' });
+  const leer = () => ({ id: '', slug: '', veroeffentlicht: false, status: 'geplant', von: '', bis: '', plaetze: '', bild: '', titel: zw0(), untertitel: zw0(), ort: zw0(), kurz: zw0(), text: zw0(), ablauf: zw0(), leistungen: zw0(), mitbringen: zw0(), aufruf: zw0(), preis: { de: 'auf Anfrage', en: 'on request' }, preisstufen: [], buchung: zw0(), schluss: zw0(), infos: '', packliste: [], dokumente: [], nachrichten: [], fotos: [], galerieLink: '', fotosFrei: false });
+  const stufenFeld = (x = {}, n) => `<fieldset data-stufe><legend class="klein">Preisstufe ${n + 1}</legend><div class="raster3">
+      <div class="feld"><label>Name</label><input data-s="name" value="${esc(x.name || '')}" placeholder="z. B. Rooted & Ready"></div>
+      <div class="feld"><label>Betrag in €</label><input data-s="betrag" inputmode="numeric" value="${esc(x.betrag || '')}"></div>
+      <div class="feld"><label>Gilt bis einschließlich <span class="feld__hinweis">leer = unbefristet</span></label><input data-s="bis" type="date" value="${esc(x.bis || '')}"></div></div>
+      <div class="zwei-sprachen">${['de', 'en'].map(l => `<div><span class="sprache">${l === 'de' ? 'DEUTSCH' : 'ENGLISCH'}</span><textarea data-s="text" data-l="${l}" rows="2">${esc(x.text?.[l] || '')}</textarea></div>`).join('')}</div>
+      <button type="button" class="knopf knopf--leise knopf--klein" data-stufe-weg>Stufe entfernen</button></fieldset>`;
   const zwei = (r, f, label, typ = 'zeile', hilfe = '') => `<div class="textfeld"><label>${label}</label>${hilfe ? `<p class="klein">${hilfe}</p>` : ''}<div class="zwei-sprachen">${['de', 'en'].map(l => `<div><span class="sprache">${l === 'de' ? 'DEUTSCH' : 'ENGLISCH'}</span>${typ === 'zeile' ? `<input data-f="${f}" data-l="${l}" value="${esc(r[f]?.[l] || '')}">` : `<textarea data-f="${f}" data-l="${l}" rows="${typ === 'lang' ? 7 : 3}">${esc(r[f]?.[l] || '')}</textarea>`}</div>`).join('')}</div></div>`;
   const bildWahl = (id, name) => `<div class="bildwahl" data-bildwahl="${name}">${id ? `<img src="${bildUrl(id)}" alt="">` : '<span class="platz"></span>'}<select data-bild="${name}"><option value="">Kein Foto</option>${S.bilder.map(b => `<option value="${b.id}"${b.id === id ? ' selected' : ''}>${esc(b.titel || b.name)}${!b.titel && b.alt?.de ? ' – ' + esc(b.alt.de.slice(0, 40)) : ''}</option>`).join('')}</select></div>`;
 
@@ -314,24 +321,40 @@
             <div class="feld"><label for="r-von">Beginn</label><input id="r-von" type="date" data-k="von" value="${esc(r.von)}"></div>
             <div class="feld"><label for="r-bis">Ende</label><input id="r-bis" type="date" data-k="bis" value="${esc(r.bis)}"></div>
             <div class="feld"><label for="r-st">Status</label><select id="r-st" data-k="status">${[['geplant', 'In Planung'], ['buchbar', 'Plätze frei'], ['ausgebucht', 'Ausgebucht'], ['vorbei', 'Vergangen']].map(([k, t]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-            <div class="feld"><label for="r-pl">Plätze <span class="feld__hinweis">freiwillig, z. B. „12" oder „noch 3"</span></label><input id="r-pl" data-k="plaetze" value="${esc(r.plaetze)}"></div>
+            <div class="feld"><label for="r-pl">Gruppengröße <span class="feld__hinweis">z. B. „8–18“ (wird zu „8–18 Frauen“)</span></label><input id="r-pl" data-k="plaetze" value="${esc(r.plaetze)}"></div>
             <div class="feld"><label for="r-sl">Adresse der Seite</label><input id="r-sl" data-k="slug" value="${esc(r.slug)}" placeholder="wird aus dem Titel gebildet"></div>
             <label class="haken"><input type="checkbox" data-k="veroeffentlicht" ${r.veroeffentlicht ? 'checked' : ''}><span>Auf der Website zeigen</span></label>
           </div>
           <div class="feld"><label>Foto der Reise <span class="feld__hinweis">erstes Bild im Bogen</span></label>${bildWahl(r.bild, 'reise')}</div>
           <div class="feld"><label>Weitere Fotos im Bildbogen <span class="feld__hinweis">wechseln wie die Impressionen; Tempo unter „Bilder"</span></label>
             <div class="bogenwahl">${S.bilder.length ? S.bilder.map(b => `<label class="bogenwahl__bild"><input type="checkbox" data-bogen value="${b.id}" ${(r.bilder || []).includes(b.id) ? 'checked' : ''}><img src="${bildUrl(b.id)}" alt="" loading="lazy"><span>${esc(b.alt?.de || b.name)}</span></label>`).join('') : '<p class="klein">Zuerst unter „Bilder" Fotos hochladen.</p>'}</div></div>
-          ${zwei(r, 'titel', 'Titel')}${zwei(r, 'ort', 'Ort')}${zwei(r, 'preis', 'Preis', 'zeile', 'zum Beispiel „ab 2.890 € im Doppelzimmer" oder „auf Anfrage"')}
-          ${zwei(r, 'kurz', 'Kurzbeschreibung (erscheint auf Karten und bei Google)', 'kurz')}
-          ${zwei(r, 'text', 'Ausführliche Beschreibung', 'lang', 'Leerzeile = neuer Absatz. Ort, Unterkunft, Stimmung und was die Woche besonders macht.')}
-          ${zwei(r, 'ablauf', 'Tagesablauf', 'lang', 'Eine Zeile pro Tag, z. B. „Tag 1 – Ankunft in Shannon, gemeinsames Abendessen"')}
-          ${zwei(r, 'leistungen', 'Enthaltene Leistungen', 'lang', 'Eine Zeile pro Leistung')}
+          ${zwei(r, 'titel', 'Titel')}${zwei(r, 'untertitel', 'Untertitel', 'zeile', 'z. B. „Das Gathering an der Quelle“')}${zwei(r, 'ort', 'Ort')}
+          ${zwei(r, 'kurz', 'Kurzbeschreibung (erscheint auf Karten und bei Google, ca. 150 Zeichen)', 'kurz')}
+          ${zwei(r, 'text', 'Ausführliche Beschreibung', 'lang', 'Leerzeile = neuer Absatz. Eine Zeile, die mit „## “ beginnt, wird zur Zwischenüberschrift – so verstehen Google und KI-Assistenten die Seite besser.')}
+          ${zwei(r, 'ablauf', 'So sieht die Woche aus', 'lang', 'Eine Zeile pro Punkt. Nach einer Leerzeile folgt ein kurzer Hinweistext (z. B. „Das genaue Programm folgt.“). Beginnen die Zeilen mit „Tag 1 …“, wird daraus ein Tagesablauf.')}
+          ${zwei(r, 'leistungen', 'Enthaltene Leistungen', 'lang', 'Eine Zeile pro Leistung. Nach einer Leerzeile folgt ein Hinweis, z. B. was nicht inkludiert ist.')}
+          ${zwei(r, 'mitbringen', 'Mitbringen', 'zeile')}
+          ${zwei(r, 'aufruf', 'Abschnitt vor den Preisen', 'lang', 'z. B. „## Bist du bereit, dem Ruf zu folgen?“ und ein Absatz')}
+          <h2 class="h3">Preise</h2>
+          ${zwei(r, 'preis', 'Preis kurz (oben bei den Eckdaten)', 'zeile', 'z. B. „ab 2.880 € · 20 % Anzahlung“')}
+          <div class="feld"><label>Preisstufen <span class="feld__hinweis">werden als Zeitstrahl gezeigt; abgelaufene Stufen erscheinen automatisch durchgestrichen</span></label>
+            <div class="preisstufen-edit" id="stufen">${(r.preisstufen || []).map(stufenFeld).join('')}</div>
+            <button type="button" class="knopf knopf--leise knopf--klein" id="stufe-neu">Preisstufe hinzufügen</button></div>
+          ${zwei(r, 'buchung', 'Hinweis zur Buchung (unter den Preisen)', 'kurz')}
+          ${zwei(r, 'schluss', 'Schlusssatz', 'kurz')}
           <h2 class="h3">Nur für Teilnehmerinnen</h2>
           <div class="feld"><label for="r-in">Reiseinfos (Treffpunkt, Anreise, Ablauf)</label><textarea id="r-in" rows="6" data-k="infos">${esc(r.infos)}</textarea></div>
           <div class="feld"><label for="r-pk">Packliste <span class="feld__hinweis">eine Zeile pro Gegenstand</span></label><textarea id="r-pk" rows="6" data-k="packliste">${esc((r.packliste || []).join('\n'))}</textarea></div>
+          <h2 class="h3">Fotos nach der Reise</h2>
+          <label class="haken"><input type="checkbox" data-k="fotosFrei" ${r.fotosFrei ? 'checked' : ''}><span>Fotos für die Teilnehmerinnen dieser Reise freigeben (Download im persönlichen Bereich)</span></label>
+          <div class="feld"><label for="r-gl">Link zur Online-Galerie der Fotografin <span class="feld__hinweis">freiwillig, z. B. Pixieset oder Google Fotos</span></label><input id="r-gl" data-k="galerieLink" value="${esc(r.galerieLink || '')}" placeholder="https://…"></div>
           <div class="leiste">${r.id ? '<button type="button" class="knopf knopf--leise" id="loe">Reise löschen</button>' : ''}<button class="knopf" type="submit">Reise speichern</button></div>
         </form>
         ${r.id ? `<div class="raster2"><div class="karte"><h2 class="h3">Unterlagen (PDF)</h2><div id="doks">${dokListe(r)}</div><label class="knopf knopf--leise knopf--klein">PDF hochladen<input type="file" accept="application/pdf" id="pdf" hidden></label><p class="klein">Höchstens 4 MB. Sichtbar nur für Teilnehmerinnen dieser Reise.</p></div>
+          <div class="karte"><h2 class="h3">Fotos der Reise <span class="klein" id="fz">(${(r.fotos || []).length})</span></h2><p class="klein">Nur für Teilnehmerinnen dieser Reise, sobald oben „freigeben“ angehakt ist. Fotos werden vor dem Hochladen auf 2400 px verkleinert.</p>
+            <label class="knopf knopf--leise knopf--klein">Fotos hochladen<input type="file" accept="image/jpeg,image/png,image/webp" id="rf" multiple hidden></label> <span class="klein" id="rf-stand"></span>
+            <div class="fotoverw" id="rf-liste">${fotoListe(r)}</div>
+            ${(r.fotos || []).length ? '<button type="button" class="knopf knopf--leise knopf--klein" id="rf-weg">Ausgewählte löschen</button>' : ''}</div>
           <div class="karte"><h2 class="h3">Nachricht an die Teilnehmerinnen</h2><form id="nachr" novalidate><div class="feld"><label for="nt" class="sr">Nachricht</label><textarea id="nt" rows="4" placeholder="z. B. Der Treffpunkt am Flughafen hat sich geändert …"></textarea></div><label class="haken"><input type="checkbox" id="nm" checked><span>Zusätzlich per E-Mail verschicken</span></label><button class="knopf knopf--hell knopf--klein">Veröffentlichen</button></form>
           ${(r.nachrichten || []).slice().reverse().map(n => `<div class="nachricht"><small>${esc(zeit(n.zeit))} · ${esc(n.von)} · <a href="#" data-nl="${n.id}">entfernen</a></small>${absaetze(n.text)}</div>`).join('')}</div></div>` : '<p class="klein">Unterlagen und Nachrichten sind nach dem ersten Speichern möglich.</p>'}` : '<p class="leer">Noch keine Reise.</p>');
       $$('.gruppen button').forEach(b => b.onclick = () => { if (S.ungespeichert && !confirm('Ungespeicherte Änderungen verwerfen?')) return; S.ungespeichert = false; offen = +b.dataset.i; zeichnen(); });
@@ -355,6 +378,26 @@
         r.dokumente = res.dokumente; $('#doks').innerHTML = dokListe(r); dokBinden(r);
       });
       dokBinden(r);
+      $('#stufe-neu').onclick = () => { $('#stufen').insertAdjacentHTML('beforeend', stufenFeld({}, $$('[data-stufe]').length)); merken(); };
+      $('#stufen').onclick = e => { const b = e.target.closest('[data-stufe-weg]'); if (b) { b.closest('[data-stufe]').remove(); merken(); } };
+      $('#rf') && ($('#rf').onchange = async e => {
+        const liste = [...e.target.files]; if (!liste.length) return; const st = $('#rf-stand'); let n = 0;
+        for (const d of liste) {
+          st.textContent = `Lade ${++n} von ${liste.length} hoch …`;
+          try {
+            const gross = await verkleinern(d, 2400); const klein = await verkleinern(d, 420);
+            const res = await api('/v/reisefoto?rid=' + r.id, gross.blob, { typ: 'image/jpeg', kopf: { 'x-name': encodeURIComponent(d.name), 'x-b': gross.b, 'x-h': gross.h } });
+            await api('/v/reisefoto?rid=' + r.id, klein.blob, { typ: 'image/jpeg', kopf: { 'x-klein': res.foto.id } });
+            r.fotos = [...(r.fotos || []), res.foto];
+          } catch (er) { meldung(`${d.name}: ${er.message}`, true); }
+        }
+        st.textContent = 'Fertig.'; $('#rf-liste').innerHTML = fotoListe(r); $('#fz').textContent = `(${r.fotos.length})`;
+      });
+      $('#rf-weg') && ($('#rf-weg').onclick = async () => {
+        const ids = $$('#rf-liste input:checked').map(x => x.value); if (!ids.length) return meldung('Bitte zuerst Fotos anhaken.', true);
+        if (!confirm(`${ids.length} Foto(s) endgültig löschen?`)) return;
+        const res = await sicher(() => api('/v/reisefoto/loeschen', { rid: r.id, ids }), 'Gelöscht.'); r.fotos = res.fotos; $('#rf-liste').innerHTML = fotoListe(r); $('#fz').textContent = `(${r.fotos.length})`;
+      });
       $('#nachr') && ($('#nachr').onsubmit = async e => {
         e.preventDefault(); const t = $('#nt').value.trim(); if (!t) return;
         const res = await sicher(() => api('/v/nachricht', { rid: r.id, text: t, mailen: $('#nm').checked }));
@@ -363,11 +406,13 @@
       });
       $$('[data-nl]').forEach(a => a.onclick = async e => { e.preventDefault(); if (!confirm('Nachricht entfernen?')) return; await sicher(() => api('/v/nachricht/loeschen', { rid: r.id, id: a.dataset.nl })); S.retreats = await api('/v/retreats'); zeichnen(); });
     };
+    const fotoListe = r => (r.fotos || []).map(f => `<label title="${esc(f.name)}"><input type="checkbox" value="${f.id}" aria-label="${esc(f.name)} auswählen"><img src="/api/reisefoto/${r.id}/${f.id}?klein=1" alt="" loading="lazy"></label>`).join('');
     const dokListe = r => (r.dokumente || []).map(d => `<p class="reihe"><a href="/api/dokument/${r.id}/${d.id}" target="_blank" rel="noopener">${esc(d.name)}</a><button class="knopf knopf--leise knopf--klein" data-dl="${d.id}">Entfernen</button></p>`).join('') || '<p class="leer">Noch keine Unterlagen.</p>';
     const dokBinden = r => $$('[data-dl]').forEach(b => b.onclick = async () => { if (!confirm('Unterlage entfernen?')) return; const res = await sicher(() => api('/v/dokument/loeschen', { rid: r.id, id: b.dataset.dl })); r.dokumente = res.dokumente; $('#doks').innerHTML = dokListe(r); dokBinden(r); });
     const lesen = (f, r) => {
       $$('[data-k]', f).forEach(el => { const k = el.dataset.k; r[k] = el.type === 'checkbox' ? el.checked : k === 'packliste' ? el.value.split('\n').map(x => x.trim()).filter(Boolean) : el.value; });
       $$('[data-f]', f).forEach(el => { r[el.dataset.f] = r[el.dataset.f] || {}; r[el.dataset.f][el.dataset.l] = el.value; });
+      r.preisstufen = $$('[data-stufe]', f).map(fs => ({ name: $('[data-s="name"]', fs).value.trim(), betrag: $('[data-s="betrag"]', fs).value.trim(), bis: $('[data-s="bis"]', fs).value, text: { de: $('[data-s="text"][data-l="de"]', fs).value, en: $('[data-s="text"][data-l="en"]', fs).value } })).filter(x => x.name || x.betrag);
       r.bild = $('[data-bild="reise"]', f).value;
       r.bilder = $$('[data-bogen]', f).filter(x => x.checked).map(x => x.value);
     };
@@ -393,7 +438,33 @@
         <td>${k.rolle === 'admin' ? '–' : `<details class="klappe"><summary>${(k.retreats || []).map(id => esc(rs.find(r => r.id === id)?.titel.de || '?')).join(', ') || 'keine'}</summary>${reiseChips(k.retreats || [], 'r-' + k.id)}<button class="knopf knopf--leise knopf--klein" data-reisen>Übernehmen</button></details>`}</td>
         <td>${status(k)}</td><td class="klein">${k.letzteAnmeldung ? esc(zeit(k.letzteAnmeldung)) : '–'}</td>
         <td class="reihe">${k.eingeladen || !k.kennwortGesetzt ? '<button class="knopf knopf--leise knopf--klein" data-erneut>Einladung erneut</button>' : ''}${k.id !== S.status.ich.id ? `<button class="knopf knopf--leise knopf--klein" data-sperre>${k.aktiv === false ? 'Entsperren' : 'Sperren'}</button><button class="knopf knopf--leise knopf--klein" data-loeschen>Löschen</button>` : ''}</td></tr>`).join('')}
-      </tbody></table></div><p class="klein">Konten von Teilnehmerinnen werden automatisch gelöscht, wenn die letzte Reise länger als die eingestellte Frist zurückliegt.</p>`;
+      </tbody></table></div><p class="klein">Konten von Teilnehmerinnen werden automatisch gelöscht, wenn die letzte Reise länger als die eingestellte Frist zurückliegt.</p>
+      <div class="karte"><h2 class="h3">Reiseangaben der Teilnehmerinnen</h2>
+        <p class="klein">Was die Teilnehmerinnen in ihrem Bereich eintragen: Kontakt, Ernährung, Zimmerwunsch, Flüge und Foto-Einverständnis. Für Shuttle, Küche und Zimmereinteilung als Tabelle herunterladbar.</p>
+        <div class="gruppen">${rs.map((r, n) => `<button type="button" data-ra="${r.id}" aria-pressed="${n === 0}">${esc(r.titel.de)}</button>`).join('')}</div>
+        <div id="ra"></div></div>`;
+    const ERN = { vegan: 'vegan', vegetarisch: 'vegetarisch', klassisch: 'klassisch' };
+    const flugT = F => F && (F.datum || F.flug) ? `${F.datum ? datum(F.datum + 'T12:00') : ''} ${F.zeit || ''} ${F.flug || ''}${F.notiz ? ' – ' + F.notiz : ''}`.trim() : '';
+    const zeilenFuer = rid => konten.filter(k => k.rolle === 'teilnehmerin' && (k.retreats || []).includes(rid)).sort((a, b) => a.name.localeCompare(b.name)).map(k => {
+      const A = k.angaben || {}, R = (k.reiseangaben || {})[rid] || {};
+      return { k, name: k.name, email: k.email, telefon: k.telefon || '', adresse: A.adresse || '', ernaehrung: ERN[A.ernaehrung] || '', unv: A.unvertraeglichkeiten || '', zimmer: R.zimmer || '', ankunft: flugT(R.ankunft), abreise: flugT(R.abreise), foto: R.fotoOk ? (R.fotoOk.ja ? 'ja' : 'NEIN') : 'offen' };
+    });
+    const raZeigen = rid => {
+      $$('[data-ra]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ra === rid));
+      const z = zeilenFuer(rid);
+      $('#ra').innerHTML = z.length ? `<div class="tabelle-huelle"><table class="tabelle teiln-tabelle"><thead><tr><th></th><th>Name & Kontakt</th><th>Ernährung</th><th>Zimmerwunsch</th><th>Ankunft</th><th>Abreise</th><th>Fotos</th></tr></thead><tbody>
+        ${z.map(x => `<tr><td>${x.k.profilbild ? `<img class="avatar" src="/api/profilbild/${x.k.id}" alt="">` : `<span class="avatar avatar--leer">${esc(x.name[0] || '?')}</span>`}</td><td><strong>${esc(x.name)}</strong><br><span class="klein">${esc(x.email)}${x.telefon ? '<br>' + esc(x.telefon) : ''}${x.adresse ? '<br>' + esc(x.adresse).replace(/\n/g, ', ') : ''}</span></td>
+          <td>${esc(x.ernaehrung) || '–'}${x.unv ? `<br><span class="etikett etikett--rot">${esc(x.unv)}</span>` : ''}</td><td>${esc(x.zimmer) || '–'}</td><td class="klein">${esc(x.ankunft) || '–'}</td><td class="klein">${esc(x.abreise) || '–'}</td>
+          <td>${x.foto === 'ja' ? '<span class="etikett etikett--gruen">ja</span>' : x.foto === 'NEIN' ? '<span class="etikett etikett--rot">nein</span>' : '<span class="etikett">offen</span>'}</td></tr>`).join('')}</tbody></table></div>
+        <p class="reihe"><button class="knopf knopf--leise knopf--klein" data-csv>Als Tabelle herunterladen (Excel/CSV)</button></p>` : '<p class="leer">Dieser Reise ist noch keine Teilnehmerin zugeordnet.</p>';
+      $('[data-csv]') && ($('[data-csv]').onclick = () => {
+        const kopf = ['Name', 'E-Mail', 'Telefon', 'Adresse', 'Ernährung', 'Unverträglichkeiten', 'Zimmerwunsch', 'Ankunft', 'Abreise', 'Fotos für Werbung'];
+        const zelle = v => `"${String(v).replace(/"/g, '""').replace(/\r?\n/g, ', ')}"`;
+        const csv = '\uFEFF' + [kopf, ...z.map(x => [x.name, x.email, x.telefon, x.adresse, x.ernaehrung, x.unv, x.zimmer, x.ankunft, x.abreise, x.foto])].map(r => r.map(zelle).join(';')).join('\r\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `reiseangaben-${rid}.csv`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+      });
+    };
+    $$('[data-ra]').forEach(b => b.onclick = () => raZeigen(b.dataset.ra)); rs[0] && raZeigen(rs[0].id);
     $('#einladen').onsubmit = async e => {
       e.preventDefault(); const f = e.target;
       const d = { name: f.name.value, email: f.email.value, rolle: f.rolle.value, retreats: $$('[name="reisen"]:checked', f).map(c => c.value) };
@@ -442,8 +513,9 @@
     const [bl, i, rs] = await Promise.all([api('/v/bilder'), api('/v/inhalt'), api('/v/retreats')]); S.bilder = bl;
     const RUBRIKEN = [
       ['Startseite', [['hero', 'Großes Titelbild ganz oben'], ['hgReisen', 'Hintergrund hinter „Reisen“'], ['hgKennen', 'Hintergrund im Feld „Kennenlernen“']]],
-      ['Über uns', [['ueber', 'Breites Stimmungsbild'], ['sabine', 'Porträt Sabine'], ['nina', 'Porträt Nina']]],
-      ['Unterseiten', [['bildRetreats', 'Seite „Retreats“'], ['bildKontakt', 'Seite „Kontakt“'], ['bildKennen', 'Seite „Kennenlernen“'], ['bildWarte', 'Seite „Vormerken“']]],
+      ['Über uns', [['ueber', 'Breites Stimmungsbild'], ['sabine', 'Porträt Sabine'], ['nina', 'Porträt Nina'], ['bildKennen', 'Bild beim Kennenlerngespräch']]],
+      ['Irland & Info-Call', [['bildIrland', 'Seite „Irland“: breites Bild'], ['bildIrlandHaus', 'Seite „Irland“: Temple House'], ['bildInfocall', 'Hintergrund Info-Call']]],
+      ['Unterseiten', [['bildRetreats', 'Seite „Retreats“'], ['bildKontakt', 'Seite „Kontakt“'], ['bildWarte', 'Seite „Vormerken“']]],
     ];
     const PLATZNAME = Object.fromEntries(RUBRIKEN.flatMap(([r, l]) => l.map(([k, t]) => [k, `${r}: ${t}`])));
     const BP = i.einstellungen.bildplaetze || {};
@@ -650,10 +722,53 @@
   };
 
   // ===================== Laufband (Newsticker) =====================
+  // ===================== Info-Call =====================
+  ANSICHT.infocall = async () => {
+    const d = await api('/v/infocall'); const C = d.infocall;
+    const offen = d.anmeldungen.filter(a => !a.linkGesendet).length;
+    main.innerHTML = kopf('Info-Zoom-Call', `<a class="knopf knopf--leise" href="/infocall" target="_blank" rel="noopener">Anmeldeseite ansehen</a>`) +
+      `<form class="karte" id="ic" novalidate>
+        <p class="klein">Der Info-Call erscheint auf der Startseite, auf der Reiseseite, auf „Über uns“ und auf „Irland“ mit einem Knopf zur Anmeldung. Nach dem Termin verschwindet er automatisch. Angemeldete bekommen sofort eine Bestätigung mit Datum und Kalendereintrag.</p>
+        <label class="haken hinweisbox hinweisbox--gruen"><input type="checkbox" id="ic-an" ${C.sichtbar ? 'checked' : ''}><span><strong>Info-Call auf der Website zeigen</strong></span></label>
+        <div class="raster3">
+          <div class="feld"><label for="ic-d">Datum</label><input id="ic-d" type="date" value="${esc(C.datum)}"></div>
+          <div class="feld"><label for="ic-z">Beginn (Wiener Zeit)</label><input id="ic-z" type="time" value="${esc(C.zeit)}"></div>
+          <div class="feld"><label for="ic-m">Dauer in Minuten</label><input id="ic-m" type="number" min="15" max="240" step="15" value="${esc(C.dauer)}"></div>
+        </div>
+        <div class="feld"><label for="ic-l">Zoom-Link <span class="feld__hinweis">steht in der Bestätigungsmail, sobald eingetragen; nie öffentlich auf der Website</span></label><input id="ic-l" value="${esc(C.zoom || '')}" placeholder="https://us06web.zoom.us/j/…"></div>
+        <div class="raster2">
+          <div class="feld"><label for="ic-td">Überschrift Deutsch</label><input id="ic-td" value="${esc(C.titel.de)}"></div>
+          <div class="feld"><label for="ic-te">Überschrift Englisch</label><input id="ic-te" value="${esc(C.titel.en)}"></div>
+          <div class="feld"><label for="ic-xd">Text Deutsch</label><textarea id="ic-xd" rows="3">${esc(C.text.de)}</textarea></div>
+          <div class="feld"><label for="ic-xe">Text Englisch</label><textarea id="ic-xe" rows="3">${esc(C.text.en)}</textarea></div>
+        </div>
+        <div class="leiste"><button class="knopf">Info-Call speichern</button></div></form>
+      <div class="karte"><h2 class="h3">Anmeldungen <span class="etikett">${d.anmeldungen.length}</span></h2>
+        ${d.anmeldungen.length ? `<div class="tabelle-huelle"><table class="tabelle"><thead><tr><th>Name</th><th>E-Mail</th><th>Angemeldet</th><th>Frage vorab</th><th>Zoom-Link</th></tr></thead><tbody>${d.anmeldungen.map(a => `<tr><td>${esc(a.name)}</td><td><a href="mailto:${esc(a.email)}">${esc(a.email)}</a></td><td class="klein">${esc(zeit(a.zeit))}</td><td class="klein">${esc(a.nachricht || '')}</td><td>${a.linkGesendet ? `<span class="etikett etikett--gruen">geschickt</span>` : '<span class="etikett">offen</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="leer">Noch keine Anmeldungen.</p>'}
+        <h3 class="h4">Zoom-Link an alle schicken</h3>
+        <div class="feld"><label for="ic-r">Persönlicher Zusatz <span class="feld__hinweis">freiwillig</span></label><textarea id="ic-r" rows="3" placeholder="z. B. Wir freuen uns schon sehr auf euch!"></textarea></div>
+        <p class="reihe"><button class="knopf knopf--hell knopf--klein" id="ic-senden" ${offen ? '' : 'disabled'}>An ${offen} Angemeldete ohne Link schicken</button><button class="knopf knopf--leise knopf--klein" id="ic-alle" ${d.anmeldungen.length ? '' : 'disabled'}>Erneut an alle (${d.anmeldungen.length})</button></p>
+        <p class="klein">Anmeldungen werden 30 Tage nach dem Termin automatisch gelöscht.</p></div>`;
+    $('#ic').oninput = merken;
+    $('#ic').onsubmit = async e => {
+      e.preventDefault();
+      const z = $('#ic-l').value.trim(); if (z && !/^https:\/\//.test(z)) return meldung('Der Zoom-Link muss mit https:// beginnen.', true);
+      await sicher(() => api('/v/inhalt', { einstellungen: { infocall: { sichtbar: $('#ic-an').checked, datum: $('#ic-d').value, zeit: $('#ic-z').value, dauer: Number($('#ic-m').value), zoom: z, titel: { de: $('#ic-td').value, en: $('#ic-te').value }, text: { de: $('#ic-xd').value, en: $('#ic-xe').value } } } }), 'Gespeichert. Die Website ist aktualisiert.');
+      S.ungespeichert = false; ANSICHT.infocall();
+    };
+    const rund = alle => async () => {
+      if (S.ungespeichert) return meldung('Bitte zuerst speichern.', true);
+      if (!confirm(alle ? `Zoom-Link erneut an alle ${d.anmeldungen.length} Angemeldeten schicken?` : `Zoom-Link an ${offen} Angemeldete schicken?`)) return;
+      const r = await sicher(() => api('/v/infocall/rundmail', { alle, text: $('#ic-r').value }));
+      meldung(`An ${r.gesendet} verschickt${r.fehler ? `, ${r.fehler} fehlgeschlagen` : ''}.`, !!r.fehler); ANSICHT.infocall();
+    };
+    $('#ic-senden').onclick = rund(false); $('#ic-alle').onclick = rund(true);
+  };
+
   ANSICHT.laufband = async () => {
     const i = await api('/v/inhalt');
     const L = { sichtbar: true, richtung: 'links', tempo: 4, link: '', text: { de: '', en: '' }, ...(i.einstellungen.laufband || {}) };
-    const ZIELE = [['', 'Kein Link'], ['/vormerken', 'Vormerkung'], ['/kennenlernen', 'Kennenlerngespräch'], ['/kontakt', 'Kontakt'], ['/retreats', 'Retreats & Termine'], ['/impressionen', 'Impressionen']];
+    const ZIELE = [['', 'Kein Link'], ['/infocall', 'Anmeldung Info-Call'], ['/irland', 'Seite „Irland“'], ['/vormerken', 'Vormerkung'], ['/kennenlernen', 'Kennenlerngespräch (auf „Über uns“)'], ['/kontakt', 'Kontakt'], ['/retreats', 'Retreats & Termine'], ['/impressionen', 'Impressionen']];
     const eigen = L.link && !ZIELE.some(([v]) => v === L.link);
     main.innerHTML = kopf('Laufband') +
       `<form class="karte" id="lb" novalidate>

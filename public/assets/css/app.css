@@ -154,3 +154,31 @@ dialog .haken{margin:8px 0}
 
 .hinweisbox--rot{border-color:#b3261e;background:#fdecea;color:#5c1410}
 .mailwache ul{margin:8px 0}
+
+/* 02.12.2026: Profilbild, Reiseangaben, Fotos der Reise */
+.begruessung{display:flex;align-items:center;gap:24px;margin-bottom:8px}
+.begruessung .h1{margin:0}
+.avatar{display:inline-grid;place-items:center;border-radius:50%;object-fit:cover;flex:none;background:var(--gruen);color:var(--mond);font:300 1.4rem/1 var(--anzeige);width:44px;height:44px;border:2px solid var(--sand-hell);box-shadow:0 0 0 1px var(--linie)}
+.avatar.gross{width:96px;height:96px;font-size:2.6rem}
+.avatar.mittel{width:72px;height:72px;font-size:2rem}
+.avatar--leer{text-transform:uppercase}
+.angaben summary{cursor:pointer;display:flex;align-items:center;gap:14px;flex-wrap:wrap;list-style:none}
+.angaben summary::-webkit-details-marker{display:none}
+.angaben .h4{font:700 .72rem/1.4 var(--text);letter-spacing:.24em;text-transform:uppercase;color:var(--orange-tief);margin:34px 0 14px}
+.profilbild{display:flex;gap:20px;align-items:center;margin-top:18px}
+.profilbild p{margin:0 0 6px}
+.flug{border:1px solid var(--linie);padding:16px 18px 4px;margin:0 0 16px}
+.flug legend{font-weight:700;padding:0 6px}
+.foto-wahl{margin-bottom:8px}
+.fotoraster{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:12px 0 18px}
+.fotoraster img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.fotoraster a{display:block;outline-offset:2px}
+.teiln-tabelle td{vertical-align:top}
+.teiln-tabelle .avatar{width:40px;height:40px;font-size:1.2rem}
+.fotoverw{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin:12px 0}
+.fotoverw label{position:relative;display:block;cursor:pointer}
+.fotoverw img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.fotoverw input{position:absolute;top:6px;left:6px;width:20px;height:20px}
+.preisstufen-edit{display:grid;gap:14px}
+.preisstufen-edit fieldset{border:1px solid var(--linie);padding:14px 16px}
+.h4{font:700 .72rem/1.4 var(--text);letter-spacing:.24em;text-transform:uppercase;color:var(--orange-tief);margin:28px 0 12px}

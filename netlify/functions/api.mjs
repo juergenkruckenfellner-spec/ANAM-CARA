@@ -4,13 +4,16 @@ import { SICHERHEIT, json, esc, id, sha, jetzt, emailOk, kurz, herkunftOk, seite
 import { brauche, anmelden, codeBestaetigen, sitzungsCookie, abmeldeCookie, neueEinladung, wer } from '../../lib/auth.mjs';
 import { sende, rahmen, absatz, knopf, mailBereit } from '../../lib/mail.mjs';
 import { portion, briefHtml, abmeldeLink, signatur } from '../../lib/nl.mjs';
-import { FELDER, musikVon, laufbandVon, tempoVon } from '../../lib/inhalt-standard.mjs';
-import { ROUTEN, retreatPfad, STANDARD_BILDER, PLATZ_STANDARD, IMPRESSIONEN_STANDARD, BOGEN_STANDARD } from '../../lib/seiten.mjs';
+import { FELDER, musikVon, laufbandVon, tempoVon, infocallVon } from '../../lib/inhalt-standard.mjs';
+import { ROUTEN, retreatPfad, STANDARD_BILDER, PLATZ_STANDARD, IMPRESSIONEN_STANDARD, BOGEN_STANDARD, infocallDaten } from '../../lib/seiten.mjs';
 import crypto from 'node:crypto';
 import * as B from '../../lib/buchhaltung.mjs';
-import { fotosEigeneTauschen, datenNachpflegen, impressionenUndBogen, sabinePortraet } from '../../lib/fotowechsel.mjs';
+import { fotosEigeneTauschen, datenNachpflegen, impressionenUndBogen, sabinePortraet, neueBildplaetze } from '../../lib/fotowechsel.mjs';
 import { mailPruefen, wacheLesen, sofortWarnen, empfaenger } from '../../lib/mailwache.mjs';
 
+// Wortlaute der Einwilligungen im Teilnehmerinnen-Bereich (werden als Nachweis gespeichert)
+const FOTO_WORTLAUT = 'Während des Retreats werden Fotos gemacht. Ich bin einverstanden, dass Fotos, auf denen ich zu sehen bin, von Anam Cara für Werbezwecke verwendet werden (Website, Social Media, Newsletter, Drucksorten). Diese Einwilligung ist freiwillig und kann jederzeit mit Wirkung für die Zukunft widerrufen werden.';
+const UNV_WORTLAUT = 'Ich willige ein, dass Anam Cara meine Angaben zu Unverträglichkeiten speichert und für die Verpflegung an die Unterkunft weitergibt. Ich kann diese Einwilligung jederzeit widerrufen, indem ich das Feld leere.';
 const ip = req => req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for')?.split(',')[0] || 'lokal';
 const body = async req => { try { return await req.json(); } catch { return {}; } };
 const BOT = /bot|crawl|spider|slurp|preview|lighthouse|headless/i;
@@ -41,28 +44,32 @@ export default async (req) => {
     if (p === '/anfrage' && m === 'POST') {
       const b = await body(req);
       if (b.webseite || (b.dauer && b.dauer < 2500)) return json({ ok: true }); // Spamfalle: freundlich ignorieren
-      const art = ['anfrage', 'retreat', 'kennen', 'warte'].includes(b.anfrageart) ? b.anfrageart : 'anfrage';
+      const art = ['anfrage', 'retreat', 'kennen', 'warte', 'infocall'].includes(b.anfrageart) ? b.anfrageart : 'anfrage';
       const en = b.lang === 'en';
       if (!kurz(b.name, 120) || !emailOk(b.email)) return json({ fehler: en ? 'Please enter your name and a valid email address.' : 'Bitte Name und eine gültige E-Mail-Adresse angeben.' }, 400);
       if (art === 'anfrage' && !kurz(b.nachricht)) return json({ fehler: en ? 'Please write a short message.' : 'Bitte schreib uns eine kurze Nachricht.' }, 400);
       if (art === 'kennen' && !kurz(b.telefon, 40)) return json({ fehler: en ? 'Please give a phone number for the call.' : 'Bitte gib eine Telefonnummer für das Gespräch an.' }, 400);
       if (await D.gesperrt('form:' + ip(req))) return json({ fehler: en ? 'Too many messages. Please try again later.' : 'Zu viele Nachrichten. Bitte später erneut versuchen.' }, 429);
       await D.fehlversuch('form:' + ip(req)); // max. 5 Anfragen je 15 Minuten und Adresse
+      const iIc = art === 'infocall' ? await D.inhalt() : null;
+      const IC = iIc ? infocallDaten({ i: iIc, l: en ? 'en' : 'de' }) : null;
+      if (IC && !IC.aktiv) return json({ fehler: en ? 'Registration for this info call is closed.' : 'Die Anmeldung zu diesem Info-Call ist geschlossen.' }, 400);
       const rs = await D.retreats();
       const r = art === 'retreat' ? rs.find(x => x.slug === b.retreat) : null;
-      const a = await D.anfrageSpeichern({ art, name: kurz(b.name, 120), email: b.email.trim().toLowerCase(), telefon: kurz(b.telefon, 40), retreat: r ? r.titel.de + ' · ' + zeitraum(r.von, r.bis) : '', retreatId: r ? r.id : '', wann: kurz(b.wann, 200), nachricht: kurz(b.nachricht, 4000), sprache: en ? 'en' : 'de', newsletter: b.newsletter === 'ja' });
+      const a = await D.anfrageSpeichern({ art, name: kurz(b.name, 120), email: b.email.trim().toLowerCase(), telefon: kurz(b.telefon, 40), retreat: r ? r.titel.de + ' · ' + zeitraum(r.von, r.bis) : '', retreatId: r ? r.id : '', ...(IC ? { infocall: IC.datum } : {}), wann: kurz(b.wann, 200), nachricht: kurz(b.nachricht, 4000), sprache: en ? 'en' : 'de', newsletter: b.newsletter === 'ja' });
       const i = await D.inhalt();
-      const ARTEN = { anfrage: 'Allgemeine Anfrage', retreat: 'Anfrage zu einer Reise', kennen: 'Kennenlerngespräch', warte: 'Vormerkung' };
+      const ARTEN = { anfrage: 'Allgemeine Anfrage', retreat: 'Anfrage zu einer Reise', kennen: 'Kennenlerngespräch', warte: 'Vormerkung', infocall: 'Anmeldung Info-Call' };
       const an = empfaenger(i);
       const gemeldet = await sende({ an, antwortAn: a.email, betreff: `${ARTEN[art]}: ${a.name}`, html: rahmen(
         `<p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#A9521B;margin:0 0 10px">${ARTEN[art]}</p>` +
-        [['Name', a.name], ['E-Mail', a.email], ['Telefon', a.telefon], ['Reise', a.retreat], ['Gesprächszeit', a.wann], ['Nachricht', a.nachricht], ['Newsletter gewünscht', a.newsletter ? 'ja (Bestätigungsmail ist unterwegs)' : '']]
+        [['Name', a.name], ['E-Mail', a.email], ['Telefon', a.telefon], ['Reise', a.retreat], ['Info-Call', IC ? `${IC.tag}, ${IC.uhr}` : ''], ['Gesprächszeit', a.wann], ['Nachricht', a.nachricht], ['Newsletter gewünscht', a.newsletter ? 'ja (Bestätigungsmail ist unterwegs)' : '']]
           .filter(x => x[1]).map(([k, v]) => `<p style="margin:0 0 10px"><strong>${k}</strong><br>${esc(v).replace(/\n/g, '<br>')}</p>`).join('') +
         knopf(seite + '/verwaltung#anfragen', 'Im Dashboard öffnen'), seite), text: `${ARTEN[art]} von ${a.name} <${a.email}>\n\n${a.nachricht}` });
       a.meldung = { an, ok: gemeldet.ok, id: gemeldet.id || '', status: gemeldet.ok ? 'sent' : 'fehler', fehler: gemeldet.ok ? '' : String(gemeldet.fehler || gemeldet.status).slice(0, 200) };
       await D.anfrageSpeichern(a);
       if (!gemeldet.ok) await sofortWarnen(`Die Anfrage von ${a.name} (${a.email}) konnte nicht per Mail an ${an} gemeldet werden. Sie liegt unter „Anfragen“ – bitte direkt beantworten und den Mailversand prüfen.`).catch(() => {});
-      await sende({ an: a.email, antwortAn: an, betreff: en ? 'Your message to Anam Cara' : 'Deine Nachricht an Anam Cara', html: rahmen(
+      if (IC) await infocallBestaetigen(a, IC, en, an, seite);
+      else await sende({ an: a.email, antwortAn: an, betreff: en ? 'Your message to Anam Cara' : 'Deine Nachricht an Anam Cara', html: rahmen(
         absatz(en ? `Dear ${a.name},` : `Liebe/r ${a.name},`) + absatz(i.texte[en ? 'en' : 'de']['kontakt.danke']) + absatz(en ? 'Warm regards, Sabine & Nina' : 'Herzlich, Sabine & Nina'), seite),
         text: i.texte[en ? 'en' : 'de']['kontakt.danke'] });
       if (a.newsletter) await doiStarten(a.email, a.name, en ? 'en' : 'de', 'formular-' + art, i, seite);
@@ -181,11 +188,13 @@ export default async (req) => {
           .map(r => ({ nr: r.nr, titel: r.positionen[0]?.text || '', summe: r.summe, offen: r.offen, status: r.status, frist: r.frist, link: `/api/rechnung/ansehen?id=${r.id}` }));
         return json({
           rechnungen: meineRe, bank: E.iban ? { inhaber: E.aussteller, iban: E.iban, bic: E.bic } : null,
-          konto: { name: k.name, email: k.email, telefon: k.telefon || '', rolle: k.rolle },
+          konto: { id: k.id, name: k.name, email: k.email, telefon: k.telefon || '', rolle: k.rolle, profilbild: !!k.profilbild, angaben: k.angaben || {}, reiseangaben: k.reiseangaben || {} },
+          fotoWortlaut: FOTO_WORTLAUT, unvWortlaut: UNV_WORTLAUT,
           reisen: meine.map(r => ({
             id: r.id, titel: r.titel.de, ort: r.ort.de, von: r.von, bis: r.bis, zeitraum: zeitraum(r.von, r.bis), pfad: retreatPfad(r.slug, 'de'),
             bild: r.bild, infos: r.infos || '', packliste: r.packliste || [], abgehakt: (k.packliste || {})[r.id] || [],
             dokumente: (r.dokumente || []).map(d => ({ id: d.id, name: d.name })),
+            fotos: r.fotosFrei || k.rolle === 'admin' ? (r.fotos || []).map(f => ({ id: f.id, name: f.name, b: f.b, h: f.h })) : [], fotosFrei: !!r.fotosFrei, galerieLink: r.fotosFrei ? (r.galerieLink || '') : '',
             nachrichten: (r.nachrichten || []).slice().reverse(),
             vorbei: (r.bis || r.von) < heute,
             rueckmeldung: !!st.find(s => s.konto === k.id && s.rid === r.id),
@@ -201,6 +210,44 @@ export default async (req) => {
       if (p === '/bereich/profil' && m === 'POST') {
         const b = await body(req); k.name = kurz(b.name, 80) || k.name; k.telefon = kurz(b.telefon, 40);
         await D.kontoSpeichern(k); return json({ ok: true });
+      }
+      // Reiseangaben: persönliche Daten, Ernährung, Zimmerwunsch, Flüge, Foto-Einwilligung
+      if (p === '/bereich/angaben' && m === 'POST') {
+        const b = await body(req);
+        const A = { ...(k.angaben || {}) };
+        if (typeof b.name === 'string' && kurz(b.name, 80)) k.name = kurz(b.name, 80);
+        if (typeof b.telefon === 'string') k.telefon = kurz(b.telefon, 40);
+        if (typeof b.adresse === 'string') A.adresse = kurz(b.adresse, 300);
+        if (['', 'vegan', 'vegetarisch', 'klassisch'].includes(b.ernaehrung)) A.ernaehrung = b.ernaehrung;
+        if (typeof b.unvertraeglichkeiten === 'string') {
+          const u = kurz(b.unvertraeglichkeiten, 300);
+          // Unverträglichkeiten sind Gesundheitsdaten (Art. 9 DSGVO): nur mit ausdrücklicher Einwilligung speichern
+          if (u && b.unvEinwilligung !== true) return json({ fehler: 'Bitte bestätige die Einwilligung, damit wir deine Unverträglichkeiten speichern und an die Küche weitergeben dürfen.' }, 400);
+          A.unvertraeglichkeiten = u;
+          A.unvEinwilligung = u ? (A.unvEinwilligung && A.unvertraeglichkeiten === u ? A.unvEinwilligung : { zeit: jetzt(), wortlaut: UNV_WORTLAUT }) : null;
+        }
+        A.geaendert = jetzt(); k.angaben = A;
+        if (b.rid) {
+          if (!meine.find(r => r.id === b.rid)) return json({ fehler: 'Kein Zugriff.' }, 403);
+          const R = { ...((k.reiseangaben || {})[b.rid] || {}) };
+          if (typeof b.zimmer === 'string') R.zimmer = kurz(b.zimmer, 120);
+          for (const w of ['ankunft', 'abreise']) if (b[w] && typeof b[w] === 'object') R[w] = { datum: /^\d{4}-\d{2}-\d{2}$/.test(b[w].datum || '') ? b[w].datum : '', zeit: /^\d{2}:\d{2}$/.test(b[w].zeit || '') ? b[w].zeit : '', flug: kurz(b[w].flug, 20).toUpperCase(), notiz: kurz(b[w].notiz, 200) };
+          if (typeof b.fotoOk === 'boolean' && b.fotoOk !== !!R.fotoOk?.ja) R.fotoOk = { ja: b.fotoOk, zeit: jetzt(), wortlaut: FOTO_WORTLAUT };
+          R.geaendert = jetzt();
+          k.reiseangaben = { ...(k.reiseangaben || {}), [b.rid]: R };
+        }
+        await D.kontoSpeichern(k); return json({ ok: true });
+      }
+      if (p === '/bereich/profilbild' && m === 'POST') {
+        const typ = req.headers.get('content-type') || '';
+        if (!/^image\/(jpeg|png|webp)$/.test(typ)) return json({ fehler: 'Bitte ein Foto (JPG, PNG oder WebP) wählen.' }, 400);
+        const buf = Buffer.from(await req.arrayBuffer());
+        if (!buf.length || buf.length > 1024 * 1024) return json({ fehler: 'Das Foto ist zu groß.' }, 400);
+        await D.dateiSpeichern('profilbild', k.id, buf, { typ }); k.profilbild = jetzt(); await D.kontoSpeichern(k);
+        return json({ ok: true });
+      }
+      if (p === '/bereich/profilbild/loeschen' && m === 'POST') {
+        await D.dateiLoeschen('profilbild', k.id).catch(() => {}); delete k.profilbild; await D.kontoSpeichern(k); return json({ ok: true });
       }
       if (p === '/bereich/frage' && m === 'POST') {
         const b = await body(req); if (!kurz(b.text)) return json({ fehler: 'Bitte schreib deine Frage.' }, 400);
@@ -225,6 +272,7 @@ export default async (req) => {
         if (k.rolle === 'admin') return json({ fehler: 'Verwaltungskonten werden im Dashboard verwaltet.' }, 400);
         const b = await body(req); if (b.bestaetigt !== true) return json({ fehler: 'Bitte bestätigen.' }, 400);
         for (const s of (await D.stimmen()).filter(s => s.konto === k.id)) await D.stimmeLoeschen(s.id);
+        await D.dateiLoeschen('profilbild', k.id).catch(() => {});
         await D.kontoLoeschen(k.id); await D.protokoll('System', 'Teilnehmerinnenkonto selbst gelöscht');
         return json({ ok: true }, 200, { 'set-cookie': abmeldeCookie() });
       }
@@ -237,6 +285,24 @@ export default async (req) => {
       if (!d) return json({ fehler: 'Nicht gefunden.' }, 404);
       const { buf } = await D.datei('dok', d.id);
       return new Response(buf, { headers: { ...SICHERHEIT, 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${d.name.replace(/[^\w.\- äöüÄÖÜß]/g, '')}"`, 'cache-control': 'private, no-store' } });
+    }
+
+    const pb = p.match(/^\/profilbild\/([\w-]+)$/);
+    if (pb && m === 'GET') {
+      const { k, fehler } = await brauche(req); if (fehler) return fehler;
+      if (k.rolle !== 'admin' && k.id !== pb[1]) return json({ fehler: 'Kein Zugriff.' }, 403);
+      const { buf, meta } = await D.datei('profilbild', pb[1]); if (!buf) return json({ fehler: 'Nicht gefunden.' }, 404);
+      return new Response(buf, { headers: { ...SICHERHEIT, 'content-type': meta?.typ || 'image/jpeg', 'cache-control': 'private, no-store' } });
+    }
+    const rf = p.match(/^\/reisefoto\/([\w-]+)\/([\w-]+)$/);
+    if (rf && m === 'GET') {
+      const { k, fehler } = await brauche(req); if (fehler) return fehler;
+      const r = (await D.retreats()).find(x => x.id === rf[1]);
+      if (!r || (k.rolle !== 'admin' && (!(k.retreats || []).includes(r.id) || !r.fotosFrei))) return json({ fehler: 'Kein Zugriff.' }, 403);
+      const f = (r.fotos || []).find(x => x.id === rf[2]); if (!f) return json({ fehler: 'Nicht gefunden.' }, 404);
+      const klein = u.searchParams.get('klein') === '1';
+      const { buf } = await D.datei('reisefoto', f.id + (klein ? '-k' : '')); if (!buf) return json({ fehler: 'Nicht gefunden.' }, 404);
+      return new Response(buf, { headers: { ...SICHERHEIT, 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400', ...(klein ? {} : { 'content-disposition': `${u.searchParams.get('laden') ? 'attachment' : 'inline'}; filename="${f.name.replace(/[^\w.\- ]/g, '')}"` }) } });
     }
 
     if (p === '/rechnung/ansehen' && m === 'GET') {
@@ -260,6 +326,18 @@ export default async (req) => {
     return json({ fehler: 'Interner Fehler. Bitte später erneut versuchen.' }, 500);
   }
 };
+
+// Bestätigung der Info-Call-Anmeldung (mit Kalenderlink; Zoom-Link, sobald er hinterlegt ist)
+async function infocallBestaetigen(a, IC, en, antwortAn, seite) {
+  const vor = a.name.split(' ')[0];
+  const zoom = IC.zoom ? absatz(en ? 'Here is the Zoom link for the call:' : 'Hier ist der Zoom-Link für den Call:') + knopf(IC.zoom, en ? 'Join on Zoom' : 'Zum Zoom-Call') : absatz(en ? 'We will send you the Zoom link by email in good time before the call.' : 'Den Zoom-Link schicken wir dir rechtzeitig vor dem Call per E-Mail.');
+  return sende({ an: a.email, antwortAn, betreff: en ? `You’re in: info call on ${IC.tag}` : `Du bist dabei: Info-Call am ${IC.tag}`,
+    html: rahmen(absatz(en ? `Dear ${vor},` : `Liebe ${vor},`) + absatz(en ? `lovely that you are joining our free info call about “Rooted & Wild”.` : `schön, dass du bei unserem kostenlosen Info-Call zu „Rooted & Wild“ dabei bist.`)
+      + `<p style="font-size:20px;line-height:1.4;margin:18px 0;color:#1D2E24"><strong>${esc(IC.tag)}</strong><br>${esc(IC.uhr)} · ${Number(IC.dauer) || 60} ${en ? 'minutes' : 'Minuten'} · Zoom</p>`
+      + zoom + absatz(`<a href="${seite}/infocall.ics${en ? '?lang=en' : ''}">${en ? 'Add the date to your calendar' : 'Termin in den Kalender eintragen'}</a>`)
+      + absatz(en ? 'Bring your questions – we look forward to meeting you. Warm regards, Nina & Sabine' : 'Bring gerne deine Fragen mit – wir freuen uns auf dich. Herzlich, Nina & Sabine'), seite),
+    text: `${IC.tag}, ${IC.uhr}${IC.zoom ? '\nZoom: ' + IC.zoom : ''}` });
+}
 
 async function doiStarten(email, name, lang, quelle, i, seite) {
   const mail = email.toLowerCase().trim();
@@ -313,6 +391,7 @@ async function fotosNachpflegen() {
   await s.setJSON('system/fotos-2', { zeit: jetzt() }); await seitenNeu();
 }
 
+const wername0 = a => a.name || a.email || 'Verwaltung';
 async function verwaltung(req, p, m, admin, seite, u) {
   const b = m === 'GET' ? {} : (req.headers.get('content-type') || '').startsWith('application/json') ? await body(req) : null;
 
@@ -321,7 +400,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     try { await fotosImportieren([seite, u.origin, env('URL')]); } catch (e) { console.error('Fotos übernehmen', e.message); }
     try { await fotosNachpflegen(); } catch (e) { console.error('Fotos nachpflegen', e.message); }
     try { await fotosEigeneTauschen([seite, u.origin, env('URL')]); } catch (e) { console.error('Eigene Fotos', e.message); }
-    try { await datenNachpflegen(); await impressionenUndBogen(); await sabinePortraet([seite, u.origin, env('URL')]); } catch (e) { console.error('Nachpflegen', e.message); }
+    try { await datenNachpflegen(); await impressionenUndBogen(); await sabinePortraet([seite, u.origin, env('URL')]); await neueBildplaetze(); } catch (e) { console.error('Nachpflegen', e.message); }
     const i = await D.inhalt();
     return json({ mail: mailBereit(), sms: !!(env('SEVEN_API_KEY') && env('SMS_ANBIETER') === 'seven'), deepl: !!env('DEEPL_API_KEY'), zfAus: env('ZF_AUS') === '1', entwurf: i.entwurf, ich: { id: admin.id, name: admin.name, email: admin.email, benutzer: admin.benutzer || '', telefon: admin.telefon || '' }, felder: FELDER });
   }
@@ -359,6 +438,15 @@ async function verwaltung(req, p, m, admin, seite, u) {
         if (typeof n.link === 'string') { const k = n.link.trim(); L.link = !k || k.startsWith('/') || /^https:\/\//.test(k) ? kurz(k, 300) : L.link; }
         if (n.text) for (const sp of ['de', 'en']) if (typeof n.text[sp] === 'string') L.text[sp] = kurz(n.text[sp], 1200);
       }
+      if (e.infocall) {
+        const C = E.infocall = infocallVon(E); const n = e.infocall;
+        if (typeof n.sichtbar === 'boolean') C.sichtbar = n.sichtbar;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(n.datum || '')) C.datum = n.datum;
+        if (/^\d{2}:\d{2}$/.test(n.zeit || '')) C.zeit = n.zeit;
+        const d = Number(n.dauer); if (d >= 15 && d <= 240) C.dauer = d;
+        if (typeof n.zoom === 'string') { const z = n.zoom.trim(); if (z && !/^https:\/\//.test(z)) return json({ fehler: 'Der Zoom-Link muss mit https:// beginnen.' }, 400); C.zoom = kurz(z, 400); }
+        for (const f of ['titel', 'text']) if (n[f]) for (const sp of ['de', 'en']) if (typeof n[f][sp] === 'string') C[f][sp] = kurz(n[f][sp], f === 'titel' ? 120 : 600);
+      }
       if (e.tempo) {
         const T = E.tempo = tempoVon(E);
         for (const k of ['impressionen', 'bogen']) { const t = Number(e.tempo[k]); if (t >= 3 && t <= 30) T[k] = t; }
@@ -381,6 +469,28 @@ async function verwaltung(req, p, m, admin, seite, u) {
     return r.ok ? json({ text: j.translations?.[0]?.text || '' }) : json({ fehler: 'Übersetzung fehlgeschlagen.' }, 502);
   }
 
+  // ---- Info-Call: Anmeldungen und Zoom-Link an alle schicken ----
+  if (p === '/infocall' && m === 'GET') {
+    const i = await D.inhalt(); const C = infocallDaten({ i, l: 'de' });
+    const liste = (await D.anfragen()).filter(a => a.art === 'infocall' && a.infocall === C.datum).map(a => ({ id: a.id, name: a.name, email: a.email, zeit: a.zeit, sprache: a.sprache, nachricht: a.nachricht, linkGesendet: a.linkGesendet || '' }));
+    return json({ infocall: { ...C, start: C.start?.toISOString() || '', ende: C.ende?.toISOString() || '' }, anmeldungen: liste, mail: mailBereit() });
+  }
+  if (p === '/infocall/rundmail' && m === 'POST') {
+    const i = await D.inhalt(); const de = infocallDaten({ i, l: 'de' }), en = infocallDaten({ i, l: 'en' });
+    if (!de.zoom) return json({ fehler: 'Bitte zuerst den Zoom-Link eintragen und speichern.' }, 400);
+    const an = (await D.anfragen()).filter(a => a.art === 'infocall' && a.infocall === de.datum && (b.alle || !a.linkGesendet));
+    let ok = 0, fehl = 0;
+    for (const a of an) {
+      const E2 = a.sprache === 'en'; const C = E2 ? en : de; const vor = a.name.split(' ')[0];
+      const r = await sende({ an: a.email, antwortAn: empfaenger(i), betreff: E2 ? `Zoom link: info call on ${C.tag}` : `Zoom-Link: Info-Call am ${C.tag}`,
+        html: rahmen(absatz(E2 ? `Dear ${vor},` : `Liebe ${vor},`) + absatz(E2 ? `here is the link for our info call on ${C.tag} at ${C.uhr}.` : `hier ist der Link für unseren Info-Call am ${C.tag} um ${C.uhr}.`) + knopf(C.zoom, E2 ? 'Join on Zoom' : 'Zum Zoom-Call') + (kurz(b.text, 2000) ? absatz(esc(kurz(b.text, 2000)).replace(/\n/g, '<br>')) : '') + absatz(E2 ? 'We look forward to seeing you. Nina & Sabine' : 'Wir freuen uns auf dich. Nina & Sabine'), seite),
+        text: `${C.tag}, ${C.uhr}\nZoom: ${C.zoom}` });
+      if (r.ok) { ok++; a.linkGesendet = jetzt(); await D.anfrageSpeichern(a); } else fehl++;
+    }
+    await D.protokoll(wername0(admin), `Zoom-Link an ${ok} Angemeldete geschickt`);
+    return json({ ok: true, gesendet: ok, fehler: fehl });
+  }
+
   // ---- Retreats ----
   if (p === '/retreats' && m === 'GET') return json(await D.retreats());
   if (p === '/retreats' && m === 'POST') {
@@ -392,9 +502,11 @@ async function verwaltung(req, p, m, admin, seite, u) {
       return {
         id: vorher.id || r.id || id(6), slug, veroeffentlicht: !!r.veroeffentlicht, status: ['geplant', 'buchbar', 'ausgebucht', 'vorbei'].includes(r.status) ? r.status : 'geplant',
         von: /^\d{4}-\d{2}-\d{2}$/.test(r.von) ? r.von : '', bis: /^\d{4}-\d{2}-\d{2}$/.test(r.bis) ? r.bis : '', plaetze: kurz(r.plaetze, 40), bild: kurz(r.bild, 40), bilder: (Array.isArray(r.bilder) ? r.bilder : []).filter(x => typeof x === 'string' && x).slice(0, 12).map(x => kurz(x, 40)),
-        titel: zw(r.titel), ort: zw(r.ort), kurz: zw(r.kurz), text: zw(r.text), ablauf: zw(r.ablauf), leistungen: zw(r.leistungen), preis: zw(r.preis),
+        titel: zw(r.titel), untertitel: zw(r.untertitel), ort: zw(r.ort), kurz: zw(r.kurz), text: zw(r.text), ablauf: zw(r.ablauf), leistungen: zw(r.leistungen), mitbringen: zw(r.mitbringen), aufruf: zw(r.aufruf), preis: zw(r.preis), buchung: zw(r.buchung), schluss: zw(r.schluss),
+        preisstufen: (Array.isArray(r.preisstufen) ? r.preisstufen : []).slice(0, 6).map(x => ({ name: kurz(x?.name, 80), betrag: Math.max(0, Math.round(Number(String(x?.betrag ?? '').replace(/\./g, '').replace(',', '.')) || 0)), bis: /^\d{4}-\d{2}-\d{2}$/.test(x?.bis || '') ? x.bis : '', text: zw(x?.text) })).filter(x => x.name || x.betrag),
         infos: kurz(r.infos, 8000), packliste: (r.packliste || []).map(x => kurz(x, 200)).filter(Boolean).slice(0, 80),
-        dokumente: vorher.dokumente || [], nachrichten: vorher.nachrichten || [],
+        galerieLink: /^https:\/\//.test(String(r.galerieLink || '').trim()) ? kurz(String(r.galerieLink).trim(), 500) : '', fotosFrei: !!r.fotosFrei,
+        dokumente: vorher.dokumente || [], nachrichten: vorher.nachrichten || [], fotos: vorher.fotos || [],
       };
     });
     const slugs = new Set(); for (const r of neu) { while (slugs.has(r.slug)) r.slug += '-2'; slugs.add(r.slug); }
@@ -494,6 +606,28 @@ async function verwaltung(req, p, m, admin, seite, u) {
     const did = id(8); await D.dateiSpeichern('dok', did, buf, { typ: 'application/pdf' });
     r.dokumente = [...(r.dokumente || []), { id: did, name: kurz(decodeURIComponent(req.headers.get('x-name') || 'Unterlage.pdf'), 120), zeit: jetzt() }];
     await D.retreatsSpeichern(rs); await D.protokoll(admin.email, 'Unterlage hochgeladen'); return json({ ok: true, dokumente: r.dokumente });
+  }
+  // Fotos nach der Reise: Original (verkleinert im Browser) + Vorschaubild, nur für Teilnehmerinnen der Reise
+  if (p === '/reisefoto' && m === 'POST') {
+    const rid = u.searchParams.get('rid'); const rs = await D.retreats(); const r = rs.find(x => x.id === rid);
+    if (!r) return json({ fehler: 'Reise nicht gefunden.' }, 404);
+    if ((req.headers.get('content-type') || '') !== 'image/jpeg') return json({ fehler: 'Bitte Fotos als JPG hochladen.' }, 400);
+    const buf = Buffer.from(await req.arrayBuffer());
+    if (!buf.length || buf.length > 5.5 * 1024 * 1024) return json({ fehler: 'Ein Foto ist zu groß (höchstens 5 MB nach dem Verkleinern).' }, 400);
+    const klein = String(req.headers.get('x-klein') || '').replace(/[^\w-]/g, '');
+    if (klein) { if (!(r.fotos || []).find(f => f.id === klein)) return json({ fehler: 'Foto nicht gefunden.' }, 404); await D.dateiSpeichern('reisefoto', klein + '-k', buf, { typ: 'image/jpeg' }); return json({ ok: true }); }
+    if ((r.fotos || []).length >= 600) return json({ fehler: 'Höchstens 600 Fotos je Reise.' }, 400);
+    const fid = id(10); await D.dateiSpeichern('reisefoto', fid, buf, { typ: 'image/jpeg' });
+    const f = { id: fid, name: kurz(decodeURIComponent(req.headers.get('x-name') || 'foto.jpg'), 120).replace(/\.[a-z0-9]+$/i, '') + '.jpg', b: Number(req.headers.get('x-b')) || 0, h: Number(req.headers.get('x-h')) || 0, groesse: buf.length, zeit: jetzt() };
+    const frisch = await D.retreats(); const rr = frisch.find(x => x.id === rid); rr.fotos = [...(rr.fotos || []), f]; await D.retreatsSpeichern(frisch);
+    return json({ ok: true, foto: f });
+  }
+  if (p === '/reisefoto/loeschen' && m === 'POST') {
+    const rs = await D.retreats(); const r = rs.find(x => x.id === b.rid); if (!r) return json({ fehler: 'Nicht gefunden.' }, 404);
+    const ids = new Set(Array.isArray(b.ids) ? b.ids : [b.id]);
+    for (const f of (r.fotos || []).filter(f => ids.has(f.id))) { await D.dateiLoeschen('reisefoto', f.id).catch(() => {}); await D.dateiLoeschen('reisefoto', f.id + '-k').catch(() => {}); }
+    r.fotos = (r.fotos || []).filter(f => !ids.has(f.id)); await D.retreatsSpeichern(rs); await D.protokoll(admin.email, `${ids.size} Reisefoto(s) gelöscht`);
+    return json({ ok: true, fotos: r.fotos });
   }
   if (p === '/dokument/loeschen' && m === 'POST') {
     const rs = await D.retreats(); const r = rs.find(x => x.id === b.rid); if (!r) return json({ fehler: 'Nicht gefunden.' }, 404);
@@ -620,6 +754,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     const admins = (await D.konten()).filter(x => x.rolle === 'admin');
     const k = await D.konto(b.id); if (!k) return json({ fehler: 'Nicht gefunden.' }, 404);
     if (k.rolle === 'admin' && admins.length <= 1) return json({ fehler: 'Das letzte Verwaltungskonto bleibt bestehen.' }, 400);
+    await D.dateiLoeschen('profilbild', b.id).catch(() => {});
     await D.kontoLoeschen(b.id); await D.protokoll(admin.email, 'Konto gelöscht'); return json({ ok: true });
   }
   if (p === '/ich' && m === 'POST') {
@@ -735,7 +870,7 @@ async function sichtbarkeitsCheck() {
   if (i.entwurf) add('gelb', 'Texte', 'Es sind noch Entwurfstexte aktiv. Bitte durch eigene Texte ersetzen und den Entwurfs-Hinweis ausschalten.', 'texte');
   for (const l of ['de', 'en']) for (const [k, , , g] of FELDER) {
     const v = i.texte[l][k] || '';
-    if (!v.trim()) add('gelb', 'Texte', `${l.toUpperCase()}: Feld „${k}" (${g}) ist leer.`, 'texte');
+    if (!v.trim() && !/^faq\.(1[1-4])\./.test(k)) add('gelb', 'Texte', `${l.toUpperCase()}: Feld „${k}" (${g}) ist leer.`, 'texte');
     if (/\[.*folgt.*\]/i.test(v)) add('gelb', 'Texte', `${l.toUpperCase()}: Platzhalter in „${k}" ersetzen.`, 'texte');
     if (k.endsWith('.titel') && k.startsWith('seo.') && v.length > 62) add('gelb', 'Google', `${l.toUpperCase()}: Seitentitel „${k}" ist ${v.length} Zeichen lang (Google kürzt ab ca. 60).`, 'texte');
     if (k.endsWith('.beschreibung') && (v.length < 110 || v.length > 165)) add('gelb', 'Google', `${l.toUpperCase()}: Beschreibung „${k}" hat ${v.length} Zeichen (ideal 120–160).`, 'texte');

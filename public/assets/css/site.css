@@ -725,3 +725,68 @@ main > .breitbild:last-child{margin-bottom:calc(var(--abstand) * -1)}
 .fuss__design a{color:var(--glut);text-decoration:none;border-bottom:1px solid rgba(232,160,102,.45)}
 @media (max-width:760px){.fuss__design{font-size:.86rem;margin-top:6px}}
 .fuss__klein{opacity:1;color:rgba(239,228,207,.62)}
+
+/* ---------- 02.12.2026: Info-Call, Reiseseite neu, Irland, Kennenlernen auf „Über uns“ ---------- */
+.gratis__rechts{display:grid;gap:26px}
+.gratis__klein--zwei{background:var(--gruen-tief)}
+.mit-landschaft .gratis__klein--zwei{background:rgba(29,46,36,.92)}
+
+.infocall{position:relative;isolation:isolate;overflow:hidden;color:var(--mond);background:var(--nacht) var(--korn);margin-top:var(--abstand);padding:clamp(64px,9vw,128px) var(--rand)}
+.infocall__innen{position:relative;max-width:var(--breit);margin:auto;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(36px,6vw,96px);align-items:center}
+.infocall__termin{--mg:92px;display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(32px,4vw,52px) 24px;border:1px solid rgba(232,160,102,.45);border-radius:999px 999px 6px 6px;background:rgba(12,20,16,.55)}
+.infocall__termin .logomond{margin-bottom:18px}
+.infocall__tag{font:300 clamp(1.7rem,2.4vw,2.2rem)/1.15 var(--anzeige);margin:0 0 8px;max-width:none}
+.infocall__uhr{font:700 .74rem/1.4 var(--text);letter-spacing:.24em;text-transform:uppercase;color:var(--glut);margin:0}
+.infocall .h2{color:var(--mond)}
+.infocall__text p{color:var(--mond-weich)}
+.infocall__zeile{--mg:54px;display:flex;align-items:center;gap:18px;font-size:1.1rem}
+.infocall__zeile .logomond{margin:0;flex:none}
+@media (max-width:900px){.infocall__innen{grid-template-columns:1fr}.infocall__termin{max-width:340px}}
+
+.detail__unter{font:italic 300 clamp(1.5rem,2.2vw,2rem)/1.25 var(--anzeige);color:var(--orange-tief);margin:-6px 0 18px}
+.eckdaten__breit{grid-column:1/-1}
+.eckdaten__breit dd{font-size:1.25rem}
+.marker--frauen{border-color:var(--linie);color:var(--tinte-weich)}
+.held__aktionen .marker + .marker{margin-left:8px}
+.zwischentitel{margin-top:1.9em}
+.detail__rumpf .zwischentitel + p{font:inherit;color:inherit}
+.woche{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px 12px;margin:0 0 1.2em}
+.woche li{padding:9px 18px;border:1px solid var(--linie);border-radius:999px;background:var(--sand-hell);font-size:.98rem}
+.reise__unter{font:italic 300 1.25rem/1.3 var(--anzeige);color:var(--glut);margin:-4px 0 12px}
+
+.preisweg{max-width:var(--breit);margin:var(--abstand) auto 0;padding:0 var(--rand)}
+.preisweg__liste{--mg:64px;list-style:none;padding:0;margin:44px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0;position:relative}
+.preisweg__liste::before{content:"";position:absolute;left:32px;right:32px;top:31px;height:1px;background:linear-gradient(90deg,var(--linie),var(--orange) 50%,var(--linie))}
+.preisstufe{position:relative;padding:0 clamp(16px,2.5vw,36px) 0 0}
+.preisstufe .logomond{margin-bottom:22px}
+.preisstufe__name{font:700 .74rem/1.4 var(--text);letter-spacing:.24em;text-transform:uppercase;color:var(--orange-tief);margin:0 0 6px}
+.preisstufe__betrag{font:300 clamp(2.4rem,3.6vw,3.2rem)/1 var(--anzeige);color:var(--gruen-tief);margin:0 0 14px;font-variant-numeric:lining-nums}
+.preisstufe__text{color:var(--tinte-weich);font-size:.98rem;margin-bottom:14px}
+.preisstufe.ist-aktuell .preisstufe__betrag{color:var(--orange-tief)}
+.preisstufe.ist-vorbei{opacity:.5}
+.preisstufe.ist-vorbei .preisstufe__betrag{text-decoration:line-through;text-decoration-thickness:1px}
+.preisstufe__vorbei{font:700 .66rem/1 var(--text);letter-spacing:.2em;text-transform:uppercase;color:var(--tinte-weich)}
+.preisweg__buchung{margin-top:40px;font-size:1rem;color:var(--tinte-weich);border-left:1px solid var(--orange);padding-left:18px}
+@media (max-width:760px){.preisweg__liste{grid-template-columns:1fr;gap:34px;padding-left:0}.preisweg__liste::before{left:31px;right:auto;top:0;bottom:0;width:1px;height:auto;background:linear-gradient(180deg,var(--linie),var(--orange),var(--linie))}.preisstufe{display:grid;grid-template-columns:var(--mg) 1fr;column-gap:20px;padding:0}.preisstufe .logomond{grid-row:span 5;margin:0}}
+
+.detail__schluss{padding:clamp(56px,7vw,96px) var(--rand) 0;text-align:left}
+.detail__zitat{font:italic 300 clamp(1.6rem,2.4vw,2.2rem)/1.35 var(--anzeige);color:var(--gruen-tief);max-width:none}
+
+.irland{max-width:var(--breit);margin:auto;display:grid;gap:clamp(64px,8vw,120px);padding-top:var(--abstand)}
+.irland__teil{display:grid;grid-template-columns:minmax(0,1fr);max-width:var(--schmal)}
+.irland__teil:nth-child(even){margin-left:auto}
+.irland__teil .ziffer{margin-bottom:24px}
+.irland__teil--bild{max-width:none;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(40px,7vw,110px);align-items:center}
+.irland__teil--bild figure{margin:0 auto;max-width:420px;width:100%}
+@media (max-width:900px){.irland__teil--bild{grid-template-columns:1fr}}
+
+.formularseite--eingebettet{padding-top:var(--abstand);scroll-margin-top:90px}
+.formularseite--eingebettet .h2{margin-bottom:.4em}
+.breitbild--klein{margin-top:36px}
+.breitbild--klein img{max-height:320px}
+.detail .held__lead{color:var(--tinte-weich)}
+.gratis__datum{--mg:58px;display:flex;align-items:center;gap:20px;margin:10px 0 6px;font:300 clamp(1.6rem,2.3vw,2.2rem)/1.2 var(--anzeige);color:var(--mond)}
+.gratis__datum .logomond{margin:0;flex:none}
+.gratis__datum small{font:700 .72rem/2 var(--text);letter-spacing:.24em;text-transform:uppercase;color:var(--glut)}
+.gratis__raster:has(.gratis__rechts) .gratis__gross{justify-content:center}
+.preisstufe .marker{justify-self:start}

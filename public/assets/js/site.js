@@ -495,7 +495,7 @@
 
   // Anfrageformular mit Modus je Angebot (marketing-funnel-baustein)
   d.querySelectorAll('form[data-formular="anfrage"]').forEach(f => {
-    const pflichtJe = { anfrage: ['name', 'email', 'nachricht'], retreat: ['name', 'email', 'retreat'], kennen: ['name', 'email', 'telefon'], warte: ['name', 'email'] };
+    const pflichtJe = { anfrage: ['name', 'email', 'nachricht'], retreat: ['name', 'email', 'retreat'], kennen: ['name', 'email', 'telefon'], warte: ['name', 'email'], infocall: ['name', 'email'] };
     const knopf = f.querySelector('button[type="submit"]');
     const setzeModus = m => {
       if (!pflichtJe[m]) return;
