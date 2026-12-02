@@ -2,7 +2,7 @@
 import * as D from '../../lib/daten.mjs';
 import { SICHERHEIT, json, esc, id, sha, jetzt, emailOk, kurz, herkunftOk, seitenUrl, signieren, pruefen, geheimnisBereit, hashKennwort, kennwortOk, kennwortRegel, env, zeitraum } from '../../lib/util.mjs';
 import { brauche, anmelden, codeBestaetigen, sitzungsCookie, abmeldeCookie, neueEinladung, wer } from '../../lib/auth.mjs';
-import { sende, rahmen, absatz, knopf, mailBereit } from '../../lib/mail.mjs';
+import { sende, rahmen, absatz, knopf, mailBereit, kontaktKarte } from '../../lib/mail.mjs';
 import { portion, briefHtml, abmeldeLink, signatur } from '../../lib/nl.mjs';
 import { FELDER, musikVon, laufbandVon, tempoVon, infocallVon } from '../../lib/inhalt-standard.mjs';
 import { ROUTEN, retreatPfad, STANDARD_BILDER, PLATZ_STANDARD, IMPRESSIONEN_STANDARD, BOGEN_STANDARD, infocallDaten } from '../../lib/seiten.mjs';
@@ -14,6 +14,8 @@ import { mailPruefen, wacheLesen, sofortWarnen, empfaenger } from '../../lib/mai
 // Wortlaute der Einwilligungen im Teilnehmerinnen-Bereich (werden als Nachweis gespeichert)
 const FOTO_WORTLAUT = 'Während des Retreats werden Fotos gemacht. Ich bin einverstanden, dass Fotos, auf denen ich zu sehen bin, von Anam Cara für Werbezwecke verwendet werden (Website, Social Media, Newsletter, Drucksorten). Diese Einwilligung ist freiwillig und kann jederzeit mit Wirkung für die Zukunft widerrufen werden.';
 const UNV_WORTLAUT = 'Ich willige ein, dass Anam Cara meine Angaben zu Unverträglichkeiten speichert und für die Verpflegung an die Unterkunft weitergibt. Ich kann diese Einwilligung jederzeit widerrufen, indem ich das Feld leere.';
+// Kontaktkarte (Anrufen, Frage stellen, Info-Call) für Mails an Interessentinnen und Teilnehmerinnen
+const karteFuer = (i, seite, en, mitInfocall = true) => kontaktKarte({ E: i.einstellungen, seite, en, infocall: mitInfocall ? infocallDaten({ i, l: en ? 'en' : 'de' }) : null });
 const ip = req => req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for')?.split(',')[0] || 'lokal';
 const body = async req => { try { return await req.json(); } catch { return {}; } };
 const BOT = /bot|crawl|spider|slurp|preview|lighthouse|headless/i;
@@ -68,9 +70,9 @@ export default async (req) => {
       a.meldung = { an, ok: gemeldet.ok, id: gemeldet.id || '', status: gemeldet.ok ? 'sent' : 'fehler', fehler: gemeldet.ok ? '' : String(gemeldet.fehler || gemeldet.status).slice(0, 200) };
       await D.anfrageSpeichern(a);
       if (!gemeldet.ok) await sofortWarnen(`Die Anfrage von ${a.name} (${a.email}) konnte nicht per Mail an ${an} gemeldet werden. Sie liegt unter „Anfragen“ – bitte direkt beantworten und den Mailversand prüfen.`).catch(() => {});
-      if (IC) await infocallBestaetigen(a, IC, en, an, seite);
+      if (IC) await infocallBestaetigen(a, IC, en, an, seite, i);
       else await sende({ an: a.email, antwortAn: an, betreff: en ? 'Your message to Anam Cara' : 'Deine Nachricht an Anam Cara', html: rahmen(
-        absatz(en ? `Dear ${a.name},` : `Liebe/r ${a.name},`) + absatz(i.texte[en ? 'en' : 'de']['kontakt.danke']) + absatz(en ? 'Warm regards, Sabine & Nina' : 'Herzlich, Sabine & Nina'), seite),
+        absatz(en ? `Dear ${a.name.split(' ')[0]},` : `Liebe ${a.name.split(' ')[0]},`) + absatz(i.texte[en ? 'en' : 'de']['kontakt.danke']) + `<p style="margin:0 0 14px">${en ? 'Warm regards,<br>Sabine &amp; Nina' : 'Herzlich,<br>Sabine &amp; Nina'}</p>`, seite, '', { en, karte: karteFuer(i, seite, en) }),
         text: i.texte[en ? 'en' : 'de']['kontakt.danke'] });
       if (a.newsletter) await doiStarten(a.email, a.name, en ? 'en' : 'de', 'formular-' + art, i, seite);
       return json({ ok: true });
@@ -328,14 +330,14 @@ export default async (req) => {
 };
 
 // Bestätigung der Info-Call-Anmeldung (mit Kalenderlink; Zoom-Link, sobald er hinterlegt ist)
-async function infocallBestaetigen(a, IC, en, antwortAn, seite) {
+async function infocallBestaetigen(a, IC, en, antwortAn, seite, i) {
   const vor = a.name.split(' ')[0];
   const zoom = IC.zoom ? absatz(en ? 'Here is the Zoom link for the call:' : 'Hier ist der Zoom-Link für den Call:') + knopf(IC.zoom, en ? 'Join on Zoom' : 'Zum Zoom-Call') : absatz(en ? 'We will send you the Zoom link by email in good time before the call.' : 'Den Zoom-Link schicken wir dir rechtzeitig vor dem Call per E-Mail.');
   return sende({ an: a.email, antwortAn, betreff: en ? `You’re in: info call on ${IC.tag}` : `Du bist dabei: Info-Call am ${IC.tag}`,
     html: rahmen(absatz(en ? `Dear ${vor},` : `Liebe ${vor},`) + absatz(en ? `lovely that you are joining our free info call about “Rooted & Wild”.` : `schön, dass du bei unserem kostenlosen Info-Call zu „Rooted & Wild“ dabei bist.`)
-      + `<p style="font-size:20px;line-height:1.4;margin:18px 0;color:#1D2E24"><strong>${esc(IC.tag)}</strong><br>${esc(IC.uhr)} · ${Number(IC.dauer) || 60} ${en ? 'minutes' : 'Minuten'} · Zoom</p>`
-      + zoom + absatz(`<a href="${seite}/infocall.ics${en ? '?lang=en' : ''}">${en ? 'Add the date to your calendar' : 'Termin in den Kalender eintragen'}</a>`)
-      + absatz(en ? 'Bring your questions – we look forward to meeting you. Warm regards, Nina & Sabine' : 'Bring gerne deine Fragen mit – wir freuen uns auf dich. Herzlich, Nina & Sabine'), seite),
+      + `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:22px 0;border-top:1px solid #D6C6AD;border-bottom:1px solid #D6C6AD"><tr><td style="padding:18px 0"><p style="margin:0;font-family:Cormorant,Georgia,serif;font-size:26px;line-height:1.25;color:#1D2E24">${esc(IC.tag)}</p><p style="margin:6px 0 0;font-size:12px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#A4501A">${esc(IC.uhr)} · ${Number(IC.dauer) || 60} ${en ? 'minutes' : 'Minuten'} · Zoom</p></td></tr></table>`
+      + zoom + `<p style="margin:0 0 18px"><a href="${seite}/infocall.ics${en ? '?lang=en' : ''}" style="color:#A4501A;font-weight:700">${en ? 'Add the date to your calendar' : 'Termin in den Kalender eintragen'}</a></p>`
+      + absatz(en ? 'Bring your questions – we look forward to meeting you.' : 'Bring gerne deine Fragen mit – wir freuen uns auf dich.') + `<p style="margin:0 0 14px">${en ? 'Warm regards,<br>Nina &amp; Sabine' : 'Herzlich,<br>Nina &amp; Sabine'}</p>`, seite, '', { en, karte: karteFuer(i, seite, en, false) }),
     text: `${IC.tag}, ${IC.uhr}${IC.zoom ? '\nZoom: ' + IC.zoom : ''}` });
 }
 
@@ -483,7 +485,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     for (const a of an) {
       const E2 = a.sprache === 'en'; const C = E2 ? en : de; const vor = a.name.split(' ')[0];
       const r = await sende({ an: a.email, antwortAn: empfaenger(i), betreff: E2 ? `Zoom link: info call on ${C.tag}` : `Zoom-Link: Info-Call am ${C.tag}`,
-        html: rahmen(absatz(E2 ? `Dear ${vor},` : `Liebe ${vor},`) + absatz(E2 ? `here is the link for our info call on ${C.tag} at ${C.uhr}.` : `hier ist der Link für unseren Info-Call am ${C.tag} um ${C.uhr}.`) + knopf(C.zoom, E2 ? 'Join on Zoom' : 'Zum Zoom-Call') + (kurz(b.text, 2000) ? absatz(esc(kurz(b.text, 2000)).replace(/\n/g, '<br>')) : '') + absatz(E2 ? 'We look forward to seeing you. Nina & Sabine' : 'Wir freuen uns auf dich. Nina & Sabine'), seite),
+        html: rahmen(absatz(E2 ? `Dear ${vor},` : `Liebe ${vor},`) + absatz(E2 ? `here is the link for our info call on ${C.tag} at ${C.uhr}.` : `hier ist der Link für unseren Info-Call am ${C.tag} um ${C.uhr}.`) + knopf(C.zoom, E2 ? 'Join on Zoom' : 'Zum Zoom-Call') + (kurz(b.text, 2000) ? absatz(esc(kurz(b.text, 2000)).replace(/\n/g, '<br>')) : '') + `<p style="margin:0 0 14px">${E2 ? 'We look forward to seeing you.<br>Nina &amp; Sabine' : 'Wir freuen uns auf dich.<br>Nina &amp; Sabine'}</p>`, seite, '', { en: E2, karte: karteFuer(i, seite, E2, false) }),
         text: `${C.tag}, ${C.uhr}\nZoom: ${C.zoom}` });
       if (r.ok) { ok++; a.linkGesendet = jetzt(); await D.anfrageSpeichern(a); } else fehl++;
     }
@@ -520,7 +522,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     r.nachrichten = [...(r.nachrichten || []), n]; await D.retreatsSpeichern(rs);
     let gemailt = 0;
     if (b.mailen) for (const t of (await D.konten()).filter(x => x.rolle === 'teilnehmerin' && (x.retreats || []).includes(r.id) && x.hash)) {
-      const rr = await sende({ an: t.email, betreff: `Neuigkeit zu ${r.titel.de}`, html: rahmen(absatz(`Liebe ${t.name.split(' ')[0]},`) + absatz(n.text) + knopf(seite + '/mein-bereich', 'Zu deinem Bereich') + absatz('Herzlich, Sabine & Nina'), seite), text: n.text });
+      const rr = await sende({ an: t.email, betreff: `Neuigkeit zu ${r.titel.de}`, html: rahmen(absatz(`Liebe ${t.name.split(' ')[0]},`) + absatz(n.text) + knopf(seite + '/mein-bereich', 'Zu deinem Bereich') + absatz('Herzlich, Sabine & Nina'), seite, '', { karte: karteFuer(await D.inhalt(), seite, false, false) }), text: n.text });
       if (rr.ok) gemailt++;
     }
     await D.protokoll(admin.email, 'Nachricht an Reise ' + r.titel.de);
@@ -737,7 +739,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     const link = `${seite}/einladung?t=${tok}`;
     const rs = await D.retreats(); const reise = rs.filter(r => k.retreats.includes(r.id)).map(r => r.titel.de).join(', ');
     const r = await sende({ an: k.email, betreff: k.rolle === 'admin' ? 'Dein Zugang zur Verwaltung von Anam Cara' : 'Dein persönlicher Bereich bei Anam Cara',
-      html: rahmen(absatz(`Liebe ${k.name.split(' ')[0]},`) + absatz(k.rolle === 'admin' ? 'für dich wurde ein Zugang zum Dashboard von anam-cara.at angelegt.' : `schön, dass du dabei bist${reise ? ' – ' + reise : ''}. In deinem persönlichen Bereich findest du ab jetzt Reiseinfos, Packliste und Unterlagen.`) + knopf(link, 'Kennwort festlegen') + absatz('Der Link gilt 14 Tage.') + absatz('Herzlich, Sabine & Nina'), seite), text: link });
+      html: rahmen(absatz(`Liebe ${k.name.split(' ')[0]},`) + absatz(k.rolle === 'admin' ? 'für dich wurde ein Zugang zum Dashboard von anam-cara.at angelegt.' : `schön, dass du dabei bist${reise ? ' – ' + reise : ''}. In deinem persönlichen Bereich findest du ab jetzt Reiseinfos, Packliste und Unterlagen.`) + knopf(link, 'Kennwort festlegen') + absatz('Der Link gilt 14 Tage.') + absatz('Herzlich, Sabine & Nina'), seite, '', { karte: k.rolle === 'admin' ? '' : karteFuer(await D.inhalt(), seite, false, false) }), text: link });
     await D.protokoll(admin.email, `Einladung (${k.rolle}) erstellt`);
     return json({ ok: true, link, gemailt: r.ok, mailFehler: r.ok ? '' : r.fehler });
   }
