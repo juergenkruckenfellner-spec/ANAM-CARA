@@ -406,7 +406,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     try { await fotosEigeneTauschen([seite, u.origin, env('URL')]); } catch (e) { console.error('Eigene Fotos', e.message); }
     try { await datenNachpflegen(); await impressionenUndBogen(); await sabinePortraet([seite, u.origin, env('URL')]); await neueBildplaetze(); } catch (e) { console.error('Nachpflegen', e.message); }
     const i = await D.inhalt();
-    return json({ mail: mailBereit(), sms: !!(env('SEVEN_API_KEY') && env('SMS_ANBIETER') === 'seven'), deepl: !!env('DEEPL_API_KEY'), zfAus: env('ZF_AUS') === '1', entwurf: i.entwurf, ich: { id: admin.id, name: admin.name, email: admin.email, benutzer: admin.benutzer || '', telefon: admin.telefon || '' }, felder: FELDER });
+    return json({ mail: mailBereit(), sms: !!(env('SEVEN_API_KEY') && env('SMS_ANBIETER') === 'seven'), deepl: !!env('DEEPL_API_KEY'), zfAus: env('ZF_AUS') === '1', entwurf: i.entwurf, ich: { id: admin.id, name: admin.name, email: admin.email, benutzer: admin.benutzer || '', telefon: admin.telefon || '', codeAus: !!admin.codeAus }, felder: FELDER });
   }
   if (p === '/uebersicht' && m === 'GET') {
     const [an, ko, kt, st, rs, stat] = await Promise.all([D.anfragen(), D.konten(), D.kontakte(), D.stimmen(), D.retreats(), D.statistik(30)]);
@@ -765,6 +765,15 @@ async function verwaltung(req, p, m, admin, seite, u) {
     admin.name = kurz(b.name, 80) || admin.name; admin.telefon = kurz(b.telefon, 40);
     if (typeof b.email === 'string') { if (b.email && !emailOk(b.email)) return json({ fehler: 'Die E-Mail-Adresse ist ungültig.' }, 400); const andere = b.email && (await D.kontoNachMail(b.email)); if (andere && andere.id !== admin.id) return json({ fehler: 'Diese E-Mail-Adresse gehört schon zu einem anderen Konto.' }, 409); admin.email = b.email.toLowerCase().trim(); }
     await D.kontoSpeichern(admin); return json({ ok: true });
+  }
+
+  // Anmeldecode per E-Mail für das eigene Konto aus-/einschalten (Ausschalten nur mit Kennwort-Bestätigung)
+  if (p === '/ich/code' && m === 'POST') {
+    const aus = b.aus === true;
+    if (aus && !kennwortOk(String(b.kennwort || ''), admin.hash)) return json({ fehler: 'Das Kennwort stimmt nicht.' }, 403);
+    if (aus) admin.codeAus = true; else delete admin.codeAus;
+    await D.kontoSpeichern(admin); await D.protokoll(admin.benutzer || admin.email, aus ? 'Anmeldecode per E-Mail deaktiviert' : 'Anmeldecode per E-Mail aktiviert');
+    return json({ ok: true, codeAus: aus });
   }
 
   // ---- Stimmen ----

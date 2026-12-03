@@ -849,6 +849,13 @@
         <div class="feld"><label for="k-a">Bisheriges Kennwort</label><input id="k-a" name="alt" type="password" autocomplete="current-password"></div>
         <div class="feld"><label for="k-n">Neues Kennwort (mind. 10 Zeichen)</label><input id="k-n" name="neu" type="password" autocomplete="new-password"></div>
         <button class="knopf knopf--leise">Ändern</button></form></div>
+      <form class="karte" id="code" novalidate><h2 class="h3">Anmeldecode per E-Mail</h2>
+        ${S.status.ich.codeAus
+          ? `<p><span class="etikett etikett--rot">deaktiviert</span></p><p class="klein">Du meldest dich derzeit nur mit Benutzername und Kennwort an. Mit dem Code ist dein Zugang deutlich besser geschützt.</p>
+             <button class="knopf knopf--klein" type="submit">Anmeldecode wieder aktivieren</button>`
+          : `<p><span class="etikett etikett--gruen">aktiv</span></p><p class="klein">Bei jeder Anmeldung kommt ein sechsstelliger Code an ${esc(S.status.ich.email || 'deine E-Mail-Adresse')}. Wenn du ihn deaktivierst, reicht künftig dein Kennwort. Das gilt nur für dein eigenes Konto.</p>
+             <div class="feld"><label for="c-k">Zur Bestätigung dein Kennwort</label><input id="c-k" name="kennwort" type="password" autocomplete="current-password"></div>
+             <button class="knopf knopf--leise knopf--klein" type="submit">Anmeldecode deaktivieren</button>`}</form>
       <div class="karte"><h2 class="h3">Dienste</h2><ul class="striche">
         <li>Mailversand (Resend): ${S.status.mail ? '<span class="etikett etikett--gruen">eingerichtet</span>' : '<span class="etikett etikett--rot">fehlt</span>'}</li>
         <li>Anmeldecode per SMS (seven.io): ${S.status.sms ? '<span class="etikett etikett--gruen">eingerichtet</span>' : '<span class="etikett">nicht eingerichtet – Code kommt per E-Mail</span>'}</li>
@@ -886,6 +893,12 @@
     };
     if ($('#m-weg')) $('#m-weg').onclick = async () => { if (!confirm('Eigene Musik entfernen? Danach wird wieder die eingebaute irische Musik angeboten.')) return; await sicher(() => api('/v/musik/loeschen', {}), 'Entfernt.'); ANSICHT.einstellungen(); };
     $('#ich').onsubmit = async e => { e.preventDefault(); await sicher(() => api('/v/ich', { name: e.target.name.value, email: e.target.email.value, telefon: e.target.telefon.value }), 'Gespeichert.'); S.status.ich.telefon = e.target.telefon.value; S.status.ich.email = e.target.email.value; };
+    $('#code').onsubmit = async e => {
+      e.preventDefault(); const aus = !S.status.ich.codeAus;
+      if (aus && !e.target.kennwort.value) { meldung('Bitte zur Bestätigung dein Kennwort eingeben.', true); return; }
+      if (aus && !confirm('Anmeldecode per E-Mail wirklich deaktivieren? Danach genügt dein Kennwort zur Anmeldung.')) return;
+      await sicher(async () => { const r = await api('/v/ich/code', { aus, kennwort: aus ? e.target.kennwort.value : undefined }); S.status.ich.codeAus = r.codeAus; ANSICHT.einstellungen(); }, aus ? 'Anmeldecode deaktiviert.' : 'Anmeldecode wieder aktiviert.');
+    };
     $('#kw').onsubmit = async e => { e.preventDefault(); await sicher(() => api('/konto/kennwort', { alt: e.target.alt.value, neu: e.target.neu.value }), 'Kennwort geändert.'); e.target.reset(); };
   };
 
