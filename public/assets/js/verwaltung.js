@@ -489,6 +489,7 @@
     const zeichnen = () => {
       main.innerHTML = kopf('Texte der Website', `<a class="knopf knopf--leise" href="/" target="_blank" rel="noopener">Website ansehen</a>`) +
         `<label class="haken hinweisbox"><input type="checkbox" id="entw" ${i.entwurf ? 'checked' : ''}><span>Entwurfstexte sind noch aktiv (Erinnerung in der Übersicht). Haken entfernen, sobald alle Texte von euch stammen.</span></label>
+        <p class="klein">Fehlende englische Texte werden beim Speichern automatisch aus dem Deutschen übersetzt. Einzelne Felder lassen sich jederzeit mit „übersetzen“ neu übersetzen.</p>
         <div class="gruppen">${gruppen.map(x => `<button type="button" data-g="${esc(x)}" aria-pressed="${x === g}">${esc(x)}</button>`).join('')}</div>
         <form id="texte" class="karte" novalidate>${F.filter(f => f[3] === g).map(([k, label, typ]) => `<div class="textfeld"><label>${esc(label)}</label><div class="zwei-sprachen">${['de', 'en'].map(l => `<div><span class="sprache">${l === 'de' ? 'DEUTSCH' : 'ENGLISCH'}</span>
           ${typ === 'zeile' ? `<input data-k="${k}" data-l="${l}" value="${esc(i.texte[l][k] || '')}">` : `<textarea data-k="${k}" data-l="${l}" rows="4">${esc(i.texte[l][k] || '')}</textarea>`}
@@ -502,7 +503,13 @@
         const r = await sicher(() => api('/v/uebersetzen', { text: q, nach: b.dataset.nach })); const z = $(`[data-k="${b.dataset.ueb}"][data-l="${b.dataset.nach}"]`); z.value = r.text; zahl(z); merken();
       });
       $('#entw').onchange = e => sicher(() => api('/v/inhalt', { entwurf: e.target.checked }).then(() => { S.status.entwurf = e.target.checked; }), 'Gespeichert.');
-      $('#texte').onsubmit = async e => { e.preventDefault(); lesen(); await sicher(() => api('/v/inhalt', { texte: i.texte }), 'Texte gespeichert. Die Website ist aktualisiert.'); S.ungespeichert = false; };
+      $('#texte').onsubmit = async e => {
+        e.preventDefault(); lesen(); meldung('Wird gespeichert …');
+        const r = await sicher(() => api('/v/inhalt', { texte: i.texte }));
+        S.ungespeichert = false;
+        if (r.texte) { i.texte = r.texte; zeichnen(); }
+        meldung('Texte gespeichert. Die Website ist aktualisiert.' + (r.autoUeb ? ` ${r.autoUeb} fehlende englische Texte wurden automatisch übersetzt – bitte kurz drüberlesen.` : '') + (r.autoOffen ? ` ${r.autoOffen} weitere folgen beim nächsten Speichern.` : ''));
+      };
     };
     const lesen = () => $$('[data-k]').forEach(el => { i.texte[el.dataset.l][el.dataset.k] = el.value; });
     zeichnen();
@@ -859,7 +866,7 @@
       <div class="karte"><h2 class="h3">Dienste</h2><ul class="striche">
         <li>Mailversand (Resend): ${S.status.mail ? '<span class="etikett etikett--gruen">eingerichtet</span>' : '<span class="etikett etikett--rot">fehlt</span>'}</li>
         <li>Anmeldecode per SMS (seven.io): ${S.status.sms ? '<span class="etikett etikett--gruen">eingerichtet</span>' : '<span class="etikett">nicht eingerichtet – Code kommt per E-Mail</span>'}</li>
-        <li>Übersetzung (DeepL): ${S.status.deepl ? '<span class="etikett etikett--gruen">eingerichtet</span>' : '<span class="etikett">nicht eingerichtet – Englisch von Hand</span>'}</li>
+        <li>Übersetzung Deutsch ⇄ Englisch: <span class="etikett etikett--gruen">aktiv – ${esc(S.status.uebersetzung || 'kostenlos')}</span></li>
         ${S.status.zfAus ? '<li><span class="etikett etikett--rot">Anmeldecode ist ausgeschaltet (Notausgang aktiv)</span></li>' : ''}</ul></div>
       <details class="karte"><summary class="h3">Protokoll (letzte Aktionen)</summary><table class="tabelle">${prot.slice(0, 120).map(p => `<tr><td class="klein">${esc(zeit(p.zeit))}</td><td class="klein">${esc(p.wer)}</td><td>${esc(p.was)}</td></tr>`).join('')}</table></details>`;
     $('#eins').oninput = merken;

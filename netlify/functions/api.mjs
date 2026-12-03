@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import * as B from '../../lib/buchhaltung.mjs';
 import { fotosEigeneTauschen, datenNachpflegen, impressionenUndBogen, sabinePortraet, neueBildplaetze } from '../../lib/fotowechsel.mjs';
 import { mailPruefen, wacheLesen, sofortWarnen, empfaenger } from '../../lib/mailwache.mjs';
+import { uebersetzen, uebersetzungDienst } from '../../lib/uebersetzen.mjs';
 
 // Wortlaute der Einwilligungen im Teilnehmerinnen-Bereich (werden als Nachweis gespeichert)
 const FOTO_WORTLAUT = 'Während des Retreats werden Fotos gemacht. Ich bin einverstanden, dass Fotos, auf denen ich zu sehen bin, von Anam Cara für Werbezwecke verwendet werden (Website, Social Media, Newsletter, Drucksorten). Diese Einwilligung ist freiwillig und kann jederzeit mit Wirkung für die Zukunft widerrufen werden.';
@@ -406,7 +407,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     try { await fotosEigeneTauschen([seite, u.origin, env('URL')]); } catch (e) { console.error('Eigene Fotos', e.message); }
     try { await datenNachpflegen(); await impressionenUndBogen(); await sabinePortraet([seite, u.origin, env('URL')]); await neueBildplaetze(); } catch (e) { console.error('Nachpflegen', e.message); }
     const i = await D.inhalt();
-    return json({ mail: mailBereit(), sms: !!(env('SEVEN_API_KEY') && env('SMS_ANBIETER') === 'seven'), deepl: !!env('DEEPL_API_KEY'), zfAus: env('ZF_AUS') === '1', entwurf: i.entwurf, ich: { id: admin.id, name: admin.name, email: admin.email, benutzer: admin.benutzer || '', telefon: admin.telefon || '', codeAus: !!admin.codeAus }, felder: FELDER });
+    return json({ mail: mailBereit(), sms: !!(env('SEVEN_API_KEY') && env('SMS_ANBIETER') === 'seven'), deepl: true, uebersetzung: uebersetzungDienst(), zfAus: env('ZF_AUS') === '1', entwurf: i.entwurf, ich: { id: admin.id, name: admin.name, email: admin.email, benutzer: admin.benutzer || '', telefon: admin.telefon || '', codeAus: !!admin.codeAus }, felder: FELDER });
   }
   if (p === '/uebersicht' && m === 'GET') {
     const [an, ko, kt, st, rs, stat] = await Promise.all([D.anfragen(), D.konten(), D.kontakte(), D.stimmen(), D.retreats(), D.statistik(30)]);
@@ -426,6 +427,17 @@ async function verwaltung(req, p, m, admin, seite, u) {
   if (p === '/inhalt' && m === 'POST') {
     const i = await D.inhalt();
     if (b.texte) for (const l of ['de', 'en']) for (const [key] of FELDER) if (typeof b.texte[l]?.[key] === 'string') i.texte[l][key] = b.texte[l][key].slice(0, 4000);
+    // Automatisch: fehlende englische Texte aus dem Deutschen übersetzen (Zeitbudget, Rest beim nächsten Speichern)
+    let autoUeb = 0, autoOffen = 0;
+    if (b.texte && b.autoUebersetzen !== false) {
+      const start = Date.now();
+      for (const [key] of FELDER) {
+        const de = (i.texte.de[key] || '').trim(), en = (i.texte.en[key] || '').trim();
+        if (!de || en) continue;
+        if (Date.now() - start > 7000) { autoOffen++; continue; }
+        try { i.texte.en[key] = (await uebersetzen(de, 'en')).slice(0, 4000); autoUeb++; } catch { autoOffen++; }
+      }
+    }
     if (b.einstellungen) {
       const e = b.einstellungen, E = i.einstellungen;
       for (const f of ['wortlaut', 'rechtsform', 'personen', 'email', 'telefon', 'uid', 'firmenbuch', 'kammer', 'veranstalter', 'gscToken']) if (typeof e[f] === 'string') E[f] = e[f].trim().slice(0, 300);
@@ -462,15 +474,12 @@ async function verwaltung(req, p, m, admin, seite, u) {
       }
     }
     if (typeof b.entwurf === 'boolean') i.entwurf = b.entwurf;
-    await D.inhaltSpeichern(i); await D.protokoll(admin.email, 'Inhalte gespeichert'); await seitenNeu();
-    return json({ ok: true });
+    await D.inhaltSpeichern(i); await D.protokoll(admin.email, 'Inhalte gespeichert' + (autoUeb ? ` (${autoUeb} Texte automatisch ins Englische übersetzt)` : '')); await seitenNeu();
+    return json({ ok: true, autoUeb, autoOffen, texte: autoUeb ? i.texte : undefined });
   }
   if (p === '/uebersetzen' && m === 'POST') {
-    if (!env('DEEPL_API_KEY')) return json({ fehler: 'Kein Übersetzungsdienst eingerichtet.' }, 400);
-    const key = env('DEEPL_API_KEY');
-    const r = await fetch(key.endsWith(':fx') ? 'https://api-free.deepl.com/v2/translate' : 'https://api.deepl.com/v2/translate', { method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ text: [String(b.text || '').slice(0, 4000)], target_lang: b.nach === 'de' ? 'DE' : 'EN-GB', source_lang: b.nach === 'de' ? 'EN' : 'DE' }) });
-    const j = await r.json().catch(() => ({}));
-    return r.ok ? json({ text: j.translations?.[0]?.text || '' }) : json({ fehler: 'Übersetzung fehlgeschlagen.' }, 502);
+    try { return json({ text: await uebersetzen(b.text, b.nach === 'de' ? 'de' : 'en') }); }
+    catch (er) { return json({ fehler: 'Übersetzung gerade nicht möglich: ' + er.message }, 502); }
   }
 
   // ---- Info-Call: Anmeldungen und Zoom-Link an alle schicken ----
