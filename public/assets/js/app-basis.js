@@ -12,6 +12,7 @@ window.A = (() => {
     const r = await fetch('/api' + pfad, init);
     if (r.status === 401 && !opt.still) { location.href = '/anmelden?zurueck=' + encodeURIComponent(location.pathname + location.hash); throw new Error('Bitte anmelden.'); }
     let j = {}; try { j = await r.json(); } catch {}
+    if (r.status === 403 && j.kennwortAendern && !opt.still) { location.href = '/anmelden?pflicht=1'; throw new Error(j.fehler); }
     if (!r.ok) throw Object.assign(new Error(j.fehler || 'Das hat nicht geklappt.'), { status: r.status });
     return j;
   }

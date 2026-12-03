@@ -43,19 +43,34 @@
       <button class="knopf" type="submit">${T.los}</button></form>
       <p><a class="textlink" href="#" id="verg">${T.vergessen}</a></p>`, async d => {
       const r = await api('/anmelden', d, { still: true });
-      if (r.ok) return ziel(r.rolle);
-      code(r.ticket, r.weg);
+      if (r.ok) return r.kennwortAendern ? pflicht(r.rolle, d.kennwort) : ziel(r.rolle);
+      code(r.ticket, r.weg, d.kennwort);
     });
     $('#verg').onclick = e => { e.preventDefault(); vergessen(); };
   }
-  function code(ticket, weg) {
+  function code(ticket, weg, alt) {
     formular(`<h2 class="h2">${T.code}</h2><p>${T.codeText(weg)}</p><form novalidate>
       <div class="feld"><label for="c">${T.codeFeld}</label><input id="c" class="code-eingabe" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div>
       <button class="knopf" type="submit">${T.bestaetigen}</button></form><p><a class="textlink" href="#" id="zur">${T.zurueck}</a></p>`, async d => {
       const r = await api('/anmelden/code', { ticket, code: d.code }, { still: true });
-      ziel(r.rolle);
+      r.kennwortAendern ? pflicht(r.rolle, alt) : ziel(r.rolle);
     });
     $('#zur').onclick = e => { e.preventDefault(); login(); };
+  }
+  // Pflicht nach der ersten Anmeldung: Startkennwort durch ein eigenes ersetzen
+  function pflicht(rolle, alt) {
+    $('#a-titel').textContent = en ? 'Your own password' : 'Eigenes Kennwort';
+    formular(`<h2 class="h2">${en ? 'Choose your own password' : 'Eigenes Kennwort festlegen'}</h2>
+      <p>${en ? 'You signed in with the start password. Please choose your own password now – the start password will then no longer work.' : 'Du hast dich mit dem Startkennwort angemeldet. Bitte lege jetzt dein eigenes Kennwort fest – das Startkennwort gilt danach nicht mehr.'}</p><form novalidate>
+      ${alt ? '' : `<div class="feld"><label for="a">${en ? 'Current (start) password' : 'Bisheriges Kennwort (Startkennwort)'}</label><input id="a" name="alt" type="password" autocomplete="current-password" required></div>`}
+      <div class="feld"><label for="p">${T.neuPw}</label><input id="p" name="kennwort" type="password" autocomplete="new-password" minlength="10" required></div>
+      <div class="feld"><label for="p2">${en ? 'Repeat new password' : 'Neues Kennwort wiederholen'}</label><input id="p2" name="kennwort2" type="password" autocomplete="new-password" minlength="10" required></div>
+      <button class="knopf" type="submit">${T.speichern}</button></form>`, async d => {
+      if ((d.kennwort || '').length < 10) throw new Error(T.fehlerPw);
+      if (d.kennwort !== d.kennwort2) throw new Error(en ? 'The two passwords do not match.' : 'Die beiden Kennwörter stimmen nicht überein.');
+      await api('/konto/kennwort', { alt: alt || d.alt, neu: d.kennwort }, { still: true });
+      history.replaceState(null, '', location.pathname); ziel(rolle);
+    });
   }
   function vergessen() {
     formular(`<h2 class="h2">${T.vergTitel}</h2><p>${T.vergText}</p><form novalidate>
@@ -112,7 +127,7 @@
     if (q.get('neu')) return neu(q.get('neu'));
     try {
       const ich = await api('/ich', undefined, { still: true });
-      if (ich.angemeldet) return ziel(ich.rolle);
+      if (ich.angemeldet) return ich.kennwortAendern ? pflicht(ich.rolle) : ziel(ich.rolle);
       if (ich.einrichtungOffen && (q.has('einrichten') || verwaltung)) return einrichten();
       if (ich.einrichtungOffen) { login(); box.insertAdjacentHTML('beforeend', '<p class="klein">Noch kein Verwaltungskonto? <a href="/anmelden?einrichten">Ersteinrichtung</a></p>'); return; }
     } catch {}

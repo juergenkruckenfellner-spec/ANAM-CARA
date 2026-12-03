@@ -1,7 +1,7 @@
 // Alle Schnittstellen unter /api/*. Rechte werden hier serverseitig geprüft (siehe lib/auth.mjs).
 import * as D from '../../lib/daten.mjs';
 import { SICHERHEIT, json, esc, id, sha, jetzt, emailOk, kurz, herkunftOk, seitenUrl, signieren, pruefen, geheimnisBereit, hashKennwort, kennwortOk, kennwortRegel, env, zeitraum } from '../../lib/util.mjs';
-import { brauche, anmelden, codeBestaetigen, sitzungsCookie, abmeldeCookie, neueEinladung, wer } from '../../lib/auth.mjs';
+import { brauche, anmelden, codeBestaetigen, sitzungsCookie, abmeldeCookie, neueEinladung, wer, verwaltungAnlegen } from '../../lib/auth.mjs';
 import { sende, rahmen, absatz, knopf, mailBereit, kontaktKarte } from '../../lib/mail.mjs';
 import { portion, briefHtml, abmeldeLink, signatur } from '../../lib/nl.mjs';
 import { FELDER, musikVon, laufbandVon, tempoVon, infocallVon } from '../../lib/inhalt-standard.mjs';
@@ -112,14 +112,15 @@ export default async (req) => {
     }
 
     // ================= Anmeldung =================
-    if (p === '/version' && m === 'GET') { const { store } = await import('../../lib/store.mjs'); return json({ fassung: 'anmeldung-4', erstkonto: !!(await (await store()).getJSON('system/erstkonto-1')) }); }
+    if (p === '/version' && m === 'GET') { const { store } = await import('../../lib/store.mjs'); return json({ fassung: 'anmeldung-5', konten: !!(await (await store()).getJSON('system/konten-3')) }); }
     if (p === '/anmelden' && m === 'POST') { const b = await body(req); return anmelden(b.email, b.kennwort, ip(req), seite); }
     if (p === '/anmelden/code' && m === 'POST') { const b = await body(req); return codeBestaetigen(b.ticket, b.code, ip(req)); }
     if (p === '/abmelden' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': abmeldeCookie() });
     if (p === '/ich' && m === 'GET') {
+      await verwaltungAnlegen();
       const k = await wer(req);
       const einrichtungOffen = !(await D.konten()).some(x => x.rolle === 'admin');
-      return json(k ? { angemeldet: true, rolle: k.rolle, name: k.name, email: k.email, benutzer: k.benutzer || '' } : { angemeldet: false, einrichtungOffen });
+      return json(k ? { angemeldet: true, rolle: k.rolle, name: k.name, email: k.email, benutzer: k.benutzer || '', kennwortAendern: !!k.kennwortAendern } : { angemeldet: false, einrichtungOffen });
     }
     if (p === '/einrichten' && m === 'POST') {
       const b = await body(req);
@@ -163,15 +164,16 @@ export default async (req) => {
       const k = t?.z === 'neu' ? await D.konto(t.k) : null;
       if (!k || (k.sitzungVersion || 1) !== t.v) return json({ fehler: 'Der Link ist ungültig oder bereits verwendet.' }, 400);
       const fehl = kennwortRegel(b.kennwort); if (fehl) return json({ fehler: fehl }, 400);
-      k.hash = hashKennwort(b.kennwort); k.sitzungVersion = (k.sitzungVersion || 1) + 1;
+      k.hash = hashKennwort(b.kennwort); delete k.kennwortAendern; k.sitzungVersion = (k.sitzungVersion || 1) + 1;
       await D.kontoSpeichern(k); await D.protokoll(k.email, 'Kennwort über Link erneuert');
       return json({ ok: true });
     }
     if (p === '/konto/kennwort' && m === 'POST') {
-      const { k, fehler } = await brauche(req); if (fehler) return fehler;
+      const { k, fehler } = await brauche(req, undefined, { frei: true }); if (fehler) return fehler;
       const b = await body(req);
       if (!kennwortOk(b.alt || '', k.hash)) return json({ fehler: 'Das bisherige Kennwort stimmt nicht.' }, 403);
       const fehl = kennwortRegel(b.neu); if (fehl) return json({ fehler: fehl }, 400);
+      if (b.neu === b.alt || kennwortOk(b.neu, k.hash)) return json({ fehler: 'Bitte ein anderes Kennwort als das bisherige wählen.' }, 400);
       k.hash = hashKennwort(b.neu); delete k.kennwortAendern; k.sitzungVersion = (k.sitzungVersion || 1) + 1;
       await D.kontoSpeichern(k); await D.protokoll(k.email, 'Kennwort geändert');
       return json({ ok: true }, 200, { 'set-cookie': sitzungsCookie(k) });
@@ -311,7 +313,7 @@ export default async (req) => {
       const rid = u.searchParams.get('id') || '';
       const r = await B.rechnung(rid); if (!r) return json({ fehler: 'Nicht gefunden.' }, 404);
       const ich = await wer(req);
-      const admin = ich?.rolle === 'admin';
+      const admin = ich?.rolle === 'admin' && !ich.kennwortAendern;
       if (!admin && !B.linkPruefen(rid, u.searchParams.get('t')) && !(ich && ich.email === r.email)) return json({ fehler: 'Kein Zugriff.' }, 403);
       const E = await B.reEinstellungen(); const ret = (await D.retreats()).find(x => x.id === r.retreatId);
       return new Response(B.rechnungHtml(r, E, ret, { admin }), { headers: { ...SICHERHEIT, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex' } });
