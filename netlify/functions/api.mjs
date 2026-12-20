@@ -9,7 +9,7 @@ import { ROUTEN, retreatPfad, STANDARD_BILDER, PLATZ_STANDARD, IMPRESSIONEN_STAN
 import crypto from 'node:crypto';
 import * as B from '../../lib/buchhaltung.mjs';
 import { fotosEigeneTauschen, datenNachpflegen, impressionenUndBogen, sabinePortraet, neueBildplaetze } from '../../lib/fotowechsel.mjs';
-import { mailPruefen, wacheLesen, sofortWarnen, empfaenger } from '../../lib/mailwache.mjs';
+import { mailPruefen, wacheLesen, sofortWarnen, empfaenger, kopieAdressen, nachmeldenEinmal } from '../../lib/mailwache.mjs';
 import { uebersetzen, uebersetzungDienst } from '../../lib/uebersetzen.mjs';
 
 // Wortlaute der Einwilligungen im Teilnehmerinnen-Bereich (werden als Nachweis gespeichert)
@@ -31,6 +31,7 @@ export default async (req) => {
   const p = u.pathname.replace(/^\/api/, '').replace(/\/+$/, '');
   const m = req.method;
   const seite = seitenUrl(req);
+  await nachmeldenEinmal(seite).catch(e => console.error('Nachmeldung', e.message));
   if (m !== 'GET' && !herkunftOk(req) && p !== '/newsletter/abmelden-direkt') return json({ fehler: 'Ungültige Herkunft.' }, 403);
 
   try {
@@ -63,14 +64,17 @@ export default async (req) => {
       const i = await D.inhalt();
       const ARTEN = { anfrage: 'Allgemeine Anfrage', retreat: 'Anfrage zu einer Reise', kennen: 'Kennenlerngespräch', warte: 'Vormerkung', infocall: 'Anmeldung Info-Call' };
       const an = empfaenger(i);
-      const gemeldet = await sende({ an, antwortAn: a.email, betreff: `${ARTEN[art]}: ${a.name}`, html: rahmen(
+      const meldung = { antwortAn: a.email, betreff: `${ARTEN[art]}: ${a.name}`, html: rahmen(
         `<p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#A9521B;margin:0 0 10px">${ARTEN[art]}</p>` +
         [['Name', a.name], ['E-Mail', a.email], ['Telefon', a.telefon], ['Reise', a.retreat], ['Info-Call', IC ? `${IC.tag}, ${IC.uhr}` : ''], ['Gesprächszeit', a.wann], ['Nachricht', a.nachricht], ['Newsletter gewünscht', a.newsletter ? 'ja (Bestätigungsmail ist unterwegs)' : '']]
           .filter(x => x[1]).map(([k, v]) => `<p style="margin:0 0 10px"><strong>${k}</strong><br>${esc(v).replace(/\n/g, '<br>')}</p>`).join('') +
-        knopf(seite + '/verwaltung#anfragen', 'Im Dashboard öffnen'), seite), text: `${ARTEN[art]} von ${a.name} <${a.email}>\n\n${a.nachricht}` });
-      a.meldung = { an, ok: gemeldet.ok, id: gemeldet.id || '', status: gemeldet.ok ? 'sent' : 'fehler', fehler: gemeldet.ok ? '' : String(gemeldet.fehler || gemeldet.status).slice(0, 200) };
+        knopf(seite + '/verwaltung#' + (art === 'infocall' ? 'infocall' : 'anfragen'), 'Im Dashboard öffnen'), seite), text: `${ARTEN[art]} von ${a.name} <${a.email}>\n\n${a.nachricht}` };
+      const gemeldet = await sende({ an, ...meldung });
+      const kopien = await kopieAdressen(an).catch(() => []);
+      const kopieErg = await Promise.all(kopien.map(k => sende({ an: k, ...meldung }).then(r => ({ an: k, ok: r.ok })).catch(() => ({ an: k, ok: false }))));
+      a.meldung = { an, ok: gemeldet.ok, id: gemeldet.id || '', status: gemeldet.ok ? 'sent' : 'fehler', fehler: gemeldet.ok ? '' : String(gemeldet.fehler || gemeldet.status).slice(0, 200), kopien: kopieErg };
       await D.anfrageSpeichern(a);
-      if (!gemeldet.ok) await sofortWarnen(`Die Anfrage von ${a.name} (${a.email}) konnte nicht per Mail an ${an} gemeldet werden. Sie liegt unter „Anfragen“ – bitte direkt beantworten und den Mailversand prüfen.`).catch(() => {});
+      if (!gemeldet.ok && !kopieErg.some(x => x.ok)) await sofortWarnen(`Die Anfrage von ${a.name} (${a.email}) konnte nicht per Mail an ${an} gemeldet werden. Sie liegt unter „Anfragen“ – bitte direkt beantworten und den Mailversand prüfen.`).catch(() => {});
       if (IC) await infocallBestaetigen(a, IC, en, an, seite, i);
       else await sende({ an: a.email, antwortAn: an, betreff: en ? 'Your message to Anam Cara' : 'Deine Nachricht an Anam Cara', html: rahmen(
         absatz(en ? `Dear ${a.name.split(' ')[0]},` : `Liebe ${a.name.split(' ')[0]},`) + absatz(i.texte[en ? 'en' : 'de']['kontakt.danke']) + `<p style="margin:0 0 14px">${en ? 'Warm regards,<br>Sabine &amp; Nina' : 'Herzlich,<br>Sabine &amp; Nina'}</p>`, seite, '', { en, karte: karteFuer(i, seite, en) }),
@@ -259,7 +263,8 @@ export default async (req) => {
         const r = meine.find(x => x.id === b.rid);
         await D.anfrageSpeichern({ art: 'teilnehmerin', name: k.name, email: k.email, telefon: k.telefon || '', retreat: r ? r.titel.de : '', nachricht: kurz(b.text, 4000), sprache: 'de' });
         const i = await D.inhalt(); const an = empfaenger(i);
-        if (an) await sende({ an, antwortAn: k.email, betreff: `Frage von ${k.name} (Teilnehmerin)`, html: rahmen(absatz(kurz(b.text, 4000)) + knopf(seite + '/verwaltung#anfragen', 'Im Dashboard öffnen'), seite), text: kurz(b.text, 4000) });
+        const fr = { antwortAn: k.email, betreff: `Frage von ${k.name} (Teilnehmerin)`, html: rahmen(absatz(kurz(b.text, 4000)) + knopf(seite + '/verwaltung#anfragen', 'Im Dashboard öffnen'), seite), text: kurz(b.text, 4000) };
+        for (const ziel of [an, ...(await kopieAdressen(an).catch(() => []))].filter(Boolean)) await sende({ an: ziel, ...fr }).catch(() => {});
         return json({ ok: true });
       }
       if (p === '/bereich/rueckmeldung' && m === 'POST') {
@@ -759,6 +764,7 @@ async function verwaltung(req, p, m, admin, seite, u) {
     if (Array.isArray(b.retreats)) k.retreats = b.retreats.slice(0, 20);
     if (typeof b.name === 'string' && b.name.trim()) k.name = kurz(b.name, 80);
     if (typeof b.telefon === 'string') k.telefon = kurz(b.telefon, 40);
+    if (typeof b.kopieAus === 'boolean') k.kopieAus = b.kopieAus;
     if (typeof b.aktiv === 'boolean' && k.id !== admin.id) { k.aktiv = b.aktiv; if (!b.aktiv) k.sitzungVersion = (k.sitzungVersion || 1) + 1; }
     await D.kontoSpeichern(k); await D.protokoll(admin.email, 'Konto geändert'); return json({ ok: true });
   }
